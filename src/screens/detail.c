@@ -133,17 +133,17 @@ static void queue_season(void) { D.epsStale = 1; D.sPending = 1; D.sT = app_now(
 static void flush_season(void) { if (D.sPending) { D.sPending = 0; build_eps(); } }
 
 /* ---- trailers: resolved first, then the player in trailer mode ---- */
-static struct { unsigned tok; char type[16], id[SB_ID]; int busy; } TR;
+static struct { unsigned tok; char type[16], id[SB_ID], yt[128]; int busy; } TR; /* yt: its YouTube videos, for when none plays in the app */
 static void on_trailer(const Trailer *t, const char *err, void *ud) {
   (void)err; (void)ud; TR.busy = 0; TR.tok = 0;
   if (!player_waiting()) return; /* Back while it was being found */
-  if (!t) { player_close(); toast(T("No trailer available"), 2600, NULL); return; }
+  if (!t) { player_close(); TR.yt[strcspn(TR.yt, ",")] = 0; if (TR.yt[0] && app_open_youtube(TR.yt)) { toast(T("Trailer opened on YouTube"), 2600, NULL); return; } toast(T("No trailer available"), 2600, NULL); return; }
   Stream s; memset(&s, 0, sizeof s); snprintf(s.url, sizeof s.url, "%s", t->url); snprintf(s.name, sizeof s.name, "%s", T(t->name[0] ? t->name : "Trailer"));
   if (t->alt[0]) player_fallback(t->alt); /* HLS first (IMDb's MP4s mark too few keyframes to seek), the MP4 when it fails */
   player_trailer_subs(t->subs, t->nsubs);
   app_play(&s, "other", TR.id, TR.id, 0);
 }
-static void trailer_go(const cJSON *m) { TR.tok = trailer_find_meta(m, TR.id, 0, on_trailer, NULL); }
+static void trailer_go(const cJSON *m) { trailer_yt_ids(m, TR.yt, sizeof TR.yt); TR.tok = trailer_find_meta(m, TR.id, 0, on_trailer, NULL); }
 static void on_trailer_meta(cJSON *m, void *ud) { if ((unsigned)(uintptr_t)ud != TR.tok + 1 || !TR.busy) return; trailer_go(m); }
 void detail_trailer(const char *type, const char *id, const char *name) {
   (void)name; if (TR.busy && TR.tok) trailer_cancel(TR.tok);

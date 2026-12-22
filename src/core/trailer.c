@@ -2,6 +2,8 @@
 #include "core/net.h"
 #include "core/json.h"
 #include "core/best.h"
+#include "core/art.h"
+#include "core/iptv.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -460,6 +462,28 @@ unsigned trailer_find(const char *imdbId, const char *ytIds, int lowQuality, Tra
   unsigned tok = j->tok; job_unref(j); /* the start's own ref */
   return tok;
 }
+/* an IPTV title: the provider knows no IMDb id, at most a YouTube video, and YouTube gives apps no whole file any more. Its
+   IMDb id by name and year first, and then as any other title */
+typedef struct { Job *j; char q[96]; int year, series; } NameReq;
+static void name_done(NameReq *r) { Job *j = r->j; fprintf(stderr, "[trailer] an IPTV title: %s (%d): %s\n", r->q, r->year, j->imdb[0] ? j->imdb : "not found at IMDb");
+  if (!j->sent) { if (j->nyt || !j->imdb[0]) with_yt(j); else cinemeta_yt(j); } job_unref(j); free(r); }
+/* IMDb's own search, for what Cinemeta does not know (yet): films or series only, under either of their titles */
+static void on_search(int st, const unsigned char *body, size_t len, void *ud) { NameReq *r = ud; cJSON *a = st > 0 ? net_json(body) : NULL, *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "metas"); const cJSON *e; (void)len;
+  cJSON_ArrayForEach(e, js_arr(js_obj(js_obj(a, "data"), "mainSearch"), "edges")) { const cJSON *t = js_obj(js_obj(e, "node"), "entity"); const char *ty = js_str(js_obj(t, "titleType"), "id", "");
+    if (r->series ? strcmp(ty, "tvSeries") && strcmp(ty, "tvMiniSeries") : strcmp(ty, "movie") && strcmp(ty, "tvMovie")) continue;
+    char y[16]; snprintf(y, sizeof y, "%d", (int)js_num(js_obj(t, "releaseYear"), "year", 0));
+    for (int i = 0; i < 2; i++) { cJSON *m = cJSON_CreateObject(); cJSON_AddStringToObject(m, "id", js_str(t, "id", "")); cJSON_AddStringToObject(m, "name", js_str(js_obj(t, i ? "originalTitleText" : "titleText"), "text", "")); cJSON_AddStringToObject(m, "releaseInfo", y); cJSON_AddItemToArray(ms, m); } }
+  art_imdb_in(o, r->q, r->year, r->j->imdb, sizeof r->j->imdb); cJSON_Delete(a); cJSON_Delete(o); name_done(r); }
+static void on_name(int st, const unsigned char *body, size_t len, void *ud) { NameReq *r = ud; Job *j = r->j; cJSON *a = st > 0 ? net_json(body) : NULL; (void)len;
+  if (a) art_imdb_in(a, r->q, r->year, j->imdb, sizeof j->imdb); cJSON_Delete(a); if (j->imdb[0] || j->sent || j->cancelled) { name_done(r); return; }
+  cJSON *b = cJSON_CreateObject(), *v = cJSON_AddObjectToObject(b, "variables"); cJSON_AddStringToObject(v, "q", r->q);
+  cJSON_AddStringToObject(b, "query", "query($q:String!){mainSearch(first:10,options:{searchTerm:$q,type:TITLE}){edges{node{entity{... on Title{id titleText{text} originalTitleText{text} releaseYear{year} titleType{id}}}}}}}");
+  char *t = cJSON_PrintUnformatted(b); cJSON_Delete(b); net_post_hdr_t(IMDB_GQL, t, "application/json", "x-imdb-client-name: imdb-web-next\nUser-Agent: Mozilla/5.0", 6000, on_search, r); free(t); }
+static unsigned find_by_name(const cJSON *meta, const char *id, const char *yt, int lq, TrailerCb cb, void *ud) { char q[96], u[700]; int y = atoi(js_str(meta, "releaseInfo", "0")), sr = !strcmp(js_str(meta, "type", ""), "series"); if (!art_imdb_ask(js_str(meta, "name", ""), sr, &y, q, sizeof q, u, sizeof u)) return 0;
+  Job *j = calloc(1, sizeof *j); j->tok = nextTok++; j->lq = !!lq; j->cb = cb; j->ud = ud; j->refs = 1; j->next = jobs; jobs = j; snprintf(j->key, sizeof j->key, "%s|%s|%d", id, yt, j->lq); j->deadline = now_s() + 20;
+  unsigned tok = j->tok; const cJSON *tc = memo_get(trCache, j->key, 1800); if (tc) { j->sent = 1; j->out = cJSON_Duplicate(tc, 1); j->deliver = 1; return tok; }
+  char b[200]; cpy(b, sizeof b, yt); for (char *s = strtok(b, ","); s && j->nyt < 8; s = strtok(NULL, ",")) if (valid_yt(s)) cpy(j->yt[j->nyt++], sizeof j->yt[0], s);
+  NameReq *r = calloc(1, sizeof *r); r->j = j; cpy(r->q, sizeof r->q, q); r->year = y; r->series = sr; net_get_timeout(u, 6000, on_name, r); return tok; } /* (the start's own ref goes with the request) */
 unsigned trailer_find_meta(const cJSON *meta, const char *id, int lowQuality, TrailerCb cb, void *ud) {
   /* an addon's trailer given as a plain video address (a stream with a url, not a YouTube id): played as it is */
   { const cJSON *ts = js_arr(meta, "trailerStreams"), *t; if (ts) cJSON_ArrayForEach(t, ts) { const char *u = js_str(t, "url", "");
@@ -470,6 +494,7 @@ unsigned trailer_find_meta(const cJSON *meta, const char *id, int lowQuality, Tr
       cJSON_AddStringToObject(o, "name", js_str(t, "title", js_str(t, "name", "Trailer"))); cJSON_AddStringToObject(o, "source", "addon");
       j->out = o; fprintf(stderr, "[trailer] %s -> the addon's own address\n", id ? id : ""); return j->tok; } }
   char imdb[24], yt[128]; trailer_imdb_id(meta, id, imdb, sizeof imdb); trailer_yt_ids(meta, yt, sizeof yt);
+  if (!imdb[0] && iptv_is_id(id)) { unsigned t = find_by_name(meta, id, yt, lowQuality, cb, ud); if (t) return t; }
   if (!imdb[0] && !yt[0]) { /* nothing to look up: the answer still comes on a tick */
     Job *j = calloc(1, sizeof *j); j->tok = nextTok++; j->cb = cb; j->ud = ud; j->sent = 1; j->out = err_obj("unavailable"); j->deliver = 1; j->refs = 1; j->next = jobs; jobs = j;
     return j->tok; }

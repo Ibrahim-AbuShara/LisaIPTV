@@ -50,6 +50,7 @@ extern void (*app_play_hook)(const Stream *s, const char *type, const char *id, 
 void app_play(const Stream *s, const char *type, const char *id, const char *vid, int fromStart);
 void app_play_from_start(const Item *it);
 void app_open_external(const char *url, const char *name);  /* an addon's outside link: a stremio:///detail page here, else a code for the phone */
+int app_open_youtube(const char *videoId); /* on YouTube itself, outside the app */
 void app_refresh_boards(void);        /* the library changed: the boards rebuild */
 extern int app_splash_done;
 extern char app_dev_play[1024], app_dev_title[160]; /* development builds: launch params devPlay / devTitle (main.c plays it) */

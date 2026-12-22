@@ -94,16 +94,27 @@ static double mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t)
 /* a kept answer: 1 and what was found ("" when nothing was; that is asked again after 3 days, a new title may be there by then) */
 static int kept(const char *key, char *v, size_t cap) { for (int i = 0; i < 2; i++) { size_t n = 0; unsigned char *d = cache_read(key, (i ? 3 : 30) * 86400L, &n); if (!d) return 0; int none = n == 1 && *d == '-'; if (!none || i) { snprintf(v, cap, "%.*s", none ? 0 : (int)n, (char *)d); free(d); return 1; } free(d); } return 0; }
 typedef struct { int series, year, later, id; const char *lat, *ar; } Ask;   /* lat, ar: percent-encoded */
+/* a title's IMDb id among what Cinemeta's search answered: the very same name, never one like it, and its year (one off at most).
+   No year to tell two of a name apart: none */
+static void search_url(int series, const char *esced, char *url, size_t cap) { snprintf(url, cap, "https://v3-cinemeta.strem.io/catalog/%s/top/search=%s.json", series ? "series" : "movie", esced); }
+void art_imdb_in(const cJSON *j, const char *q, int year, char *out, size_t cap) { char w[300], h[300], one[16] = ""; int same = 0; const cJSON *m; out[0] = 0; art_norm(q, w, sizeof w); if (!w[0]) return;
+  cJSON_ArrayForEach(m, js_arr(j, "metas")) { const char *i = js_str(m, "imdb_id", js_str(m, "id", "")); art_norm(js_str(m, "name", ""), h, sizeof h); if (strncmp(i, "tt", 2) || strcmp(h, w) || !strcmp(i, one)) continue;
+    int y = atoi(js_str(m, "releaseInfo", "0")); if (year && (!y || abs(y - year) > 1)) continue; if (!same++ || (year && y == year)) snprintf(one, sizeof one, "%s", i); }
+  if (same && (year || same == 1)) snprintf(out, cap, "%s", one); }
+/* a year standing alone in a title: in brackets anywhere, or (bare) its last word; 0 none */
+static int year_in(const char *s, int bracketed) { for (const char *p = s; *p; p++) { if (!isdigit((unsigned char)*p) || (p > s && isdigit((unsigned char)p[-1]))) continue; int n = (int)strspn(p, "0123456789"), y = atoi(p); const char *a = p, *b = p + n;
+    if (n == 4 && y >= 1920 && y <= 2035) { while (a > s && a[-1] == ' ') a--; while (*b == ' ') b++; if (bracketed ? a > s && strchr("([{", a[-1]) && *b && strchr(")]}", *b) : !*b && a > s && a < p) return y; } p += n - 1; } return 0; }
+int art_imdb_ask(const char *name, int series, int *year, char *q, size_t qcap, char *url, size_t ucap) { art_query(name, q, qcap);
+  if (!q[0]) { size_t n = strspn(name, "0123456789"), sp = strspn(name + n, " "); if (n && (!name[n + sp] || strchr("([{", name[n + sp]))) snprintf(q, qcap, "%.*s", (int)n, name); } /* (a film named by a number: "1917 (2019)") */
+  if (!q[0]) return 0;
+  int own = year_in(name, 1), last = own ? 0 : year_in(q, 0); if (own) *year = own; /* (the title's own year is surer than the page's date) */
+  if (last && (!*year || abs(*year - last) <= 1)) { *year = last; size_t n = strlen(q) - 4; while (n && !isalnum((unsigned char)q[n - 1]) && !((unsigned char)q[n - 1] & 0x80)) n--; if (n) q[n] = 0; } /* ("Wonder Woman 1984" of 2020 keeps its number) */
+  char e[300]; esc(q, e, sizeof e); search_url(series, e, url, ucap); return 1; }
 /* 1: answered (v "" when there is no such title), 0: nobody answered */
 static int ask_cinemeta(const Ask *a, char *v, size_t cap) {
-  char url[700]; snprintf(url, sizeof url, "https://v3-cinemeta.strem.io/catalog/%s/top/search=%s.json", a->series ? "series" : "movie", a->lat);
-  size_t n = 0; int st = 0, year = a->year; unsigned char *b = net_fetch_sync(url, &n, &st, 6000); cJSON *j = b ? cJSON_Parse((char *)b) : NULL; free(b); if (!j) return 0;
-  char q[96], w[300], h[300]; unesc(a->lat, q, sizeof q); art_norm(q, w, sizeof w);
-  const cJSON *m; int same = 0; char one[16] = "";
-  if (w[0]) cJSON_ArrayForEach(m, js_arr(j, "metas")) { const char *i = js_str(m, "imdb_id", js_str(m, "id", "")); art_norm(js_str(m, "name", ""), h, sizeof h); if (strncmp(i, "tt", 2) || strcmp(h, w)) continue; /* the very same name, never one like it */
-    int y = atoi(js_str(m, "releaseInfo", "0")); if (year && (!y || abs(y - year) > 1)) continue; if (!same++ || (year && y == year)) snprintf(one, sizeof one, "%s", i); }
-  if (same && (year || same == 1)) snprintf(v, cap, "%s", one); /* (no year to tell two of a name apart: none) */
-  cJSON_Delete(j); return 1; }
+  char url[700], q[96]; search_url(a->series, a->lat, url, sizeof url);
+  size_t n = 0; int st = 0; unsigned char *b = net_fetch_sync(url, &n, &st, 6000); cJSON *j = b ? cJSON_Parse((char *)b) : NULL; free(b); if (!j) return 0;
+  unesc(a->lat, q, sizeof q); art_imdb_in(j, q, a->year, v, cap); cJSON_Delete(j); return 1; }
 /* TMDB, with the user's key: v is "<backdrop file>|<poster file>" */
 static cJSON *tmdb_ask(const char *path, int *st) { char u[1600], h[480]; *st = 0; if (!art_tmdb || !art_tmdb(path, u, sizeof u, h, sizeof h)) return NULL;
   size_t n = 0; unsigned char *b = net_fetch_sync_hdr(u, h[0] ? h : NULL, &n, st, 5000); cJSON *j = b && *st == 200 ? cJSON_Parse((char *)b) : NULL; free(b); return j; }

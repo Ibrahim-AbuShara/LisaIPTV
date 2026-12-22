@@ -902,6 +902,16 @@ void app_back(void) {
 }
 /* an addon's link to somewhere else (a stream's externalUrl, a meta link): the app's own pages for stremio:///detail
    links, a code to open it on the phone for everything else (the TV has no browser of ours) */
+/* a video on YouTube itself: the web browser on a computer, the TV's YouTube app; 0 when there is nothing to open it with */
+int app_open_youtube(const char *vid) { char u[96]; if (!vid || strlen(vid) != 11 || strspn(vid, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != 11) return 0;
+#if defined(_WIN32)
+  snprintf(u, sizeof u, "https://www.youtube.com/watch?v=%s", vid); fprintf(stderr, "[trailer] opened in the web browser\n"); return !SDL_OpenURL(u);
+#elif defined(SB_WEBOS)
+  char p[200]; snprintf(u, sizeof u, "https://www.youtube.com/tv?v=%s", vid); snprintf(p, sizeof p, "{\"id\":\"youtube.leanback.v4\",\"params\":{\"contentTarget\":\"%s\"}}", u); return plat_luna_send("luna://com.webos.applicationManager/launch", p);
+#else
+  (void)u; return 0;
+#endif
+}
 void app_open_external(const char *url, const char *name) {
   if (!url || !*url) return;
   if (!strncmp(url, "stremio:///detail/", 18)) { char t[300]; snprintf(t, sizeof t, "%s", url + 18); char *ty = t, *id = strchr(t, '/'); if (id) { *id++ = 0; char *vid = strchr(id, '/'); if (vid) *vid++ = 0;

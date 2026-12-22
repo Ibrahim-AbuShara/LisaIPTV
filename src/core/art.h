@@ -5,6 +5,7 @@
    key (Settings, Keys) TMDB is asked first: it knows Arabic names, and keeps backdrops of up to 3840x2160. */
 #ifndef SB_ART_H
 #define SB_ART_H
+#include "cJSON.h"
 #include <stddef.h>
 #define ART_SCHEME "hdart://"
 extern int art_hd;                       /* the screen has more pixels than 1080p: larger files are asked for */
@@ -23,6 +24,11 @@ unsigned char *art_file(const char *url, size_t *len, int *status); /* any pictu
 const char *art_standin(const char *url);
 /* a title whose TMDB files ("<backdrop>|<poster>") are known already: kept as if it had been looked up */
 void art_seed(int series, const char *name, int year, const char *files);
+/* a provider's title at IMDb, for its trailers: the words to look for (q) and the address to ask, 0 when it has none (year: what the
+   page says, the title's own year put in its place); then its id
+   ("tt...", or "") out of the answer */
+int art_imdb_ask(const char *name, int series, int *year, char *q, size_t qcap, char *url, size_t ucap);
+void art_imdb_in(const cJSON *answer, const char *q, int year, char *out, size_t cap);
 /* (tests) the words of a provider's title that can be looked up, and what two titles are compared by */
 void art_query(const char *name, char *out, size_t cap);
 void art_query_ar(const char *name, int series, char *out, size_t cap, int *later);
