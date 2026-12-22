@@ -35,7 +35,7 @@ const char *av_error(void) { return st == VID_ERROR ? "ffplay could not play it"
 void av_volume(int pct, int easeMs) { (void)easeMs; vol = pct; }
 int  av_edges(uint32_t *o) { (void)o; return 0; } void av_rate(float r) { (void)r; } 
 /* (ffplay does not say how long the file is: two hours stand in for it, so a film just begun does not count as watched) */
-double av_duration(void) { return pid > 0 && (strstr(url, "/movie/") || strstr(url, "/series/")) ? 7200 : 0; } double av_buffered(void) { return 0; }
+double av_duration(void) { return pid > 0 && (strstr(url, "/movie/") || strstr(url, "/series/")) ? (getenv("SB_TEST_DUR") ? atof(getenv("SB_TEST_DUR")) : 7200) : 0; } double av_buffered(void) { return 0; }
 int  av_width(void) { return 1920; } int av_height(void) { return 1080; } double av_fps(void) { return 0; }
 int  av_audio_tracks(VidTrack *o, int max) { (void)o; (void)max; return 0; } int av_audio_current(void) { return 0; } void av_select_audio(int idx) { (void)idx; }
 void av_window(float x, float y, float w, float h) { (void)x; (void)y; (void)w; (void)h; } void av_crop(int sx, int sy, int sw, int sh, float dx, float dy, float dw, float dh) { (void)sx; (void)sy; (void)sw; (void)sh; (void)dx; (void)dy; (void)dw; (void)dh; }

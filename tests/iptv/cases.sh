@@ -20,3 +20,13 @@ shot art4k    58 1 "440" SCRIPT="200:ok,330:down" SB_WINDOW=1920x1080 FAMOUS=1
 shot art4kmovie 58 1 "440" SCRIPT="200:ok" SB_WINDOW=1920x1080 FAMOUS=1 SB_OPEN="detail:movie:iptvm_5001"
 shot splash   20 1 "45" FAMOUS=1
 shot art4kdisc 58 1 "480" SB_WINDOW=1920x1080 FAMOUS=1 SCRIPT="200:ok,300:up,320:left,340:ok,380:down"
+# where a film or an episode was left, and the check once it is finished (the simulated player: a clock)
+shot places   58 1 "700 1240 1420" SCRIPT="200:ok,400:down,430:down,460:ok,620:back,650:back,720:right,745:ok,1160:back,1190:back,1260:left,1290:ok" SB_OPEN="detail:series:iptvs_801" SB_VID_DUR=2700 SB_VID_START=900
+shot epdone   58 1 "800" SCRIPT="200:ok,400:down,430:down,450:right,470:right,495:ok,620:back,650:back,680:back,710:back" SB_OPEN="detail:series:iptvs_801" SB_VID_DUR=2700 SB_VID_START=2640
+shot filmplace 58 1 "700 900" SCRIPT="200:ok,410:ok,600:back,630:back,740:ok" SB_OPEN="detail:movie:iptvm_5003" SB_VID_DUR=5400 SB_VID_START=900
+shot filmdone 58 1 "700 900" SCRIPT="200:ok,410:ok,600:back,630:back,740:back,770:up,790:right,810:ok" SB_OPEN="detail:movie:iptvm_5003" SB_VID_DUR=5400 SB_VID_START=5200
+# Arabic titles: their pictures by name from TMDB (a stand-in for its search; the picture itself needs the internet)
+shot arhome   58 1 "440" SCRIPT="200:ok,330:down" SB_WINDOW=1920x1080 ARABIC=1
+shot arfilm   58 1 "440" SCRIPT="200:ok" SB_WINDOW=1920x1080 ARABIC=1 SB_OPEN="detail:movie:iptvm_5000"
+shot arfilmtv 58 1 "440" SCRIPT="200:ok" ARABIC=1 SB_OPEN="detail:movie:iptvm_5000"
+shot keys     40 1 "400" SCRIPT="200:ok" SB_OPEN="settings:Keys"

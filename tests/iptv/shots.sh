@@ -12,6 +12,7 @@ shot() { local name=$1 secs=$2 in=$3 frames=$4; shift 4; [ "$ONLY" = "  " ] || [
   ( H="$(mktemp -d)"; D="$H/Library/Application Support/StremioOrigin"; mkdir -p "$D"
     env "$@" node "$ROOT/tests/iptv/mock.js" $port > "$OUT/$name.requests" 2>&1 & M=$!; sleep 0.7
     if [ $in = 1 ]; then python3 "$ROOT/tests/iptv/seed.py" "$D" "http://127.0.0.1:$port"; fi
+    if [[ " $* " == *" ARABIC=1 "* ]]; then printf 00000000000000000000testkey > "$D/tmdb.key"; export SB_TMDB="http://127.0.0.1:$port/3"; fi # (a stand-in key for the stand-in TMDB)
     S=""; for f in $frames; do S="$S${S:+,}$f:$OUT/$name-$f.png"; done
     [ "$name" = phone ] && ( sleep 9; for p in $(seq 8080 8110); do curl -s -m 1 -o "$OUT/phone.html" "http://127.0.0.1:$p/t/0123456789abcdef/login" && grep -q Username "$OUT/phone.html" && curl -s -m 2 -w "posted to $p: %{http_code}\n" --data-urlencode "server=http://127.0.0.1:$port/get.php?username=demo&password=demo%20pass%2B1&type=m3u_plus" -d "user=&pass=" "http://127.0.0.1:$p/t/0123456789abcdef/login/set" && break; done ) &
     env "$@" HOME="$H" SB_SHOTS="$S" SB_SCRIPT="${SCRIPT//@PORT/$port}" timeout $secs "$APP" > "$OUT/$name.log" 2>&1 & A=$!

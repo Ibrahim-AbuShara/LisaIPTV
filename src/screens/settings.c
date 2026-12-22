@@ -141,7 +141,7 @@ static void set_act(Setting *s, const char *k, const char *lb, const char *ds) {
 static int addon_opts(void) {
   int n = 0; cJSON *l = sb_addons(); const cJSON *a;
   set_act(&addonS[n++], "__sync", "Refresh now", "Asks your provider for its categories again");
-  set_s(&addonS[n++], "hdArt", "Sharper pictures", "Posters, backdrops and logos in high resolution, looked up by title at Cinemeta, Metahub and TMDB. Restart the app after a change", OO, 2, "true");
+  set_s(&addonS[n++], "hdArt", "Sharper pictures", "Posters, backdrops and logos in high resolution, looked up by title at Cinemeta, Metahub and TMDB. For Arabic titles add a TMDB key under Keys. Restart the app after a change", OO, 2, "true");
   (void)l; (void)a; /* (the account is the one source: no switch for it) */
   return n;
 }
@@ -161,8 +161,8 @@ static int lang_opts(void) {
 }
 static int keys_opts(void) {
   int n = 0; tmdbOn = tmdb_has_key(); traktOn = trakt_has_key();
-  if (!tmdb_builtin()) set_act(&keyS[n++], "__tmdb", "Titles and descriptions", tmdbOn ? "In the app\xe2\x80\x99s language, from TMDB. OK to change the key" : "Only in English. OK to add a TMDB key from your phone");
-  if (tmdbOn && !tmdb_builtin()) set_act(&keyS[n++], "__tmdbOff", "Remove the TMDB key", "Titles and descriptions go back to English");
+  if (!tmdb_builtin()) set_act(&keyS[n++], "__tmdb", "Artwork from TMDB", tmdbOn ? "On: backdrops up to 4K, Arabic titles too. OK to change the key" : "Backdrops up to 4K, for Arabic and Egyptian titles too. OK to add a free TMDB key from your phone");
+  if (tmdbOn && !tmdb_builtin()) set_act(&keyS[n++], "__tmdbOff", "Remove the TMDB key", "Arabic titles go back to your provider\xe2\x80\x99s pictures");
   if (!trakt_builtin()) set_act(&keyS[n++], "__trakt", "Ratings and reviews", traktOn ? "The rating, its spread and people\xe2\x80\x99s comments, from Trakt. OK to change the id" : "OK to add a Trakt client id from your phone");
   if (traktOn && !trakt_builtin()) set_act(&keyS[n++], "__traktOff", "Remove the Trakt id", "Ratings and comments from the other sources alone");
   return n;
@@ -196,7 +196,7 @@ static void trakt_code_ready(int ok, void *ud) {
   qrcard_show(&o);
 }
 static void relang(void) { for (int i = 0; i < ncat; i++) if (cats[i].opts == langS) { cats[i].n = lang_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } for (int i = 0; i < ncat; i++) if (cats[i].opts == keyS) { cats[i].n = keys_opts(); if (S.cat == i && S.idx >= cats[i].n) S.idx = cats[i].n - 1; } S.dirty = 1; }
-static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return; relang(); if (on) toast(T("Titles and descriptions in your language"), 2000, NULL); }
+static void on_tmdb_card(int on, void *ud) { (void)ud; if (on == tmdbOn) return; relang(); board_invalidate(); if (on) toast(T("Key saved. Restart the app to see the new artwork everywhere"), 4000, NULL); }
 static void on_trakt_card(int on, void *ud) { (void)ud; if (on == traktOn) return; relang(); if (on) toast(T("Ratings and comments now come from Trakt too"), 2000, NULL); }
 /* About: the update rows (as the update stands now) and Share logs */
 static void discord_card(void);
@@ -317,7 +317,7 @@ static void build(void) {
     { "Account and system", "Profiles", "wn_people", "", NULL, profS, prof_opts(), 0 },
     { "Account and system", "Channels and titles", "set_addon", "", NULL, addonS, na, 0 },
     { "Account and system", "Trakt", "set_trakt", "Track what you watch", "trakt", traktS, 1, 0 },
-    { "Account and system", "Keys", "set_keys", "Titles in your language, ratings and reviews", "keys", keyS, nk, 0 },
+    { "Account and system", "Keys", "set_keys", "4K artwork for Arabic titles, ratings and reviews", "keys", keyS, nk, 0 },
     { "Account and system", "About", "info", "Version", "about", supS, nab, 0 },
     { "", "Log out", "set_out", "", "acct", acctS, 0, 1 } }; /* (no row of its own: the category itself is the button, the page shows who is signed in) */
   int fullHome = home_edit_available() && !home_rows_only(); /* (Home Studio holds every Appearance setting: no Appearance page) */

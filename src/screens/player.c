@@ -414,8 +414,8 @@ static int at_credits(void) {
   double tail = episodic() ? fmin(120, d * 0.1) : fmin(300, d * 0.06); return d - t <= tail || t / d > 0.95;
 }
 /* Continue Watching keeps a series at the latest episode watched: a newer one (or the same) takes the place as soon as
-   it plays; an earlier one only once it is really watched (5 minutes, or 40 % of a short one), and then the episodes
-   after it are unwatched (watching again from there); a special (season 0) never moves it */
+   it plays; an earlier one only once it is really watched (5 minutes, or 40 % of a short one), and the
+   episodes finished after it keep their check; a special (season 0) never moves it */
 #define BACK_S 300.0
 static void ep_decide(void) {
   if (P.epState) return; if (!P.videos && P.vid[0] && strcmp(P.vid, P.id) && P.played < 20) return; /* (the episode list still coming: up to 20 s of playback, then as before) */
@@ -426,8 +426,7 @@ static void ep_decide(void) {
 }
 static void ep_back_check(void) {
   if (P.epState != 2 || P.played < fmin(BACK_S, dur() > 0 ? dur() * 0.4 : BACK_S)) return;
-  P.epState = 1; cJSON *l = lib_get(P.id); int n = l ? lib_unwatch_after(l, P.videos, P.vid) : 0;
-  fprintf(stderr, "[lib] watching again from this episode: it is the series' place now, %d later episode(s) unwatched\n", n);
+  P.epState = 1; fprintf(stderr, "[lib] watching again from this episode: it is the series' place now\n"); /* (what was finished stays checked) */
 }
 static int no_lib(void) { return !strcmp(P.id, "link") || !strcmp(P.id, "cast"); } /* a link played from Search, a phone's file without a title: nothing of it in the library or Continue Watching */
 /* #102: a remembered link can come to play something else: a debrid link opened from another address (the line's IP
@@ -447,6 +446,8 @@ static int wrong_file(void) {
   P.wrong = 1; fprintf(stderr, "[player] not the file this place was kept in (%.0f s long, that one %.0f s, the place at %.0f s): nothing kept or marked\n", dn, d, to); return 1;
 }
 static void save_progress(int push) { double d = dur(); if (!P.id[0] || no_lib() || P.isTrailer || d <= 0 || live_title() || getenv("SB_PLAY_NOSAVE")) return; if (wrong_file()) return; /* (a live broadcast: no place in Continue Watching, nothing to resume) */ /* (SB_PLAY_NOSAVE: development plays leave the library alone) */
+  if (episodic() && P.vid[0] && strcmp(P.vid, P.id)) { Item pi = lib_item(); int over = P.marked || P.ended || at_credits(); double at = video_time(); /* every episode keeps its own place, whichever one the series is at */
+    if (over || at > 5) lib_ep_place_set(P.id, &pi, P.vid, over ? 0 : at, d, 0); }
   ep_decide(); if (P.epState != 1) return; /* an earlier episode not watched long enough yet, or a special: the series keeps its place */
   int ep = episodic() && P.next.has && P.next.vid[0];
   if (P.marked && !ep) return; /* watched to the credits, nothing after it: out of Continue Watching (marking it set its place to the start) */
@@ -474,6 +475,7 @@ static void try_resume(void) {
   { float tp = lib_trakt_resume(P.id, P.vid); double d = dur(); if (tp > 0 && d > 0) { double sec = tp * d; /* Trakt's pause, the newer (another app, another device) */
       if (sec > 5 && sec < d - 30) { video_seek(sec); char ft[32]; fmt_time(sec, ft, sizeof ft); snprintf(resumeMsg, sizeof resumeMsg, "%s%s", T("Resuming from "), ft); fprintf(stderr, "[trakt] resumed at Trakt's pause, %.0f %%\n", tp * 100); } return; } }
   cJSON *l = lib_get(P.id); const cJSON *st = js_obj(l, "state"); if (!st) return;
+  { double ed, es = lib_ep_place(P.id, P.vid, &ed); if (es > 5 && (ed <= 0 || es < ed - 30)) { video_seek(es); char ft[32]; fmt_time(es, ft, sizeof ft); snprintf(resumeMsg, sizeof resumeMsg, "%s%s", T("Resuming from "), ft); fprintf(stderr, "[lib] resumed at this episode's own place, %.0f s\n", es); return; } }
   if (!strcmp(js_str(st, "video_id", ""), P.vid) && js_num(st, "timeOffset", 0) > 5000) { double sec = js_num(st, "timeOffset", 0) / 1000, d = js_num(st, "duration", 0) / 1000;
     if (!d || sec < d - 30) { video_seek(sec); char ft[32]; fmt_time(sec, ft, sizeof ft); snprintf(resumeMsg, sizeof resumeMsg, "%s%s", T("Resuming from "), ft); } } /* said as the picture comes up, not while it loads behind the art */
 }

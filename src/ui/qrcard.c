@@ -119,8 +119,8 @@ void qrcard_show_tmdb(void (*onClose)(int hasKey, void *ud), void *ud) {
   tmdb_has_key(); /* the TMDB side ready to take the key from the phone */
   char url[600]; httpd_url("/tmdb", url, sizeof url);
   QrCardOpts o; memset(&o, 0, sizeof o);
-  o.title = T("Titles and descriptions"); o.sub = T("Scan with your phone and paste your TMDB key. Get one at themoviedb.org"); o.url = url;
-  o.check = tmdb_check; o.doneTitle = T("Key saved"); o.doneSub = T("Titles and descriptions now come in your language"); o.doneHold = 1.6f;
+  o.title = T("Artwork from TMDB"); o.sub = T("Scan with your phone and paste your TMDB key. Get one at themoviedb.org"); o.url = url;
+  o.check = tmdb_check; o.doneTitle = T("Key saved"); o.doneSub = T("Artwork up to 4K, Arabic titles too"); o.doneHold = 1.6f;
   o.onClose = tmdb_closed;
   qrcard_show(&o); tm.cb = onClose; tm.ud = ud; tm.gen = tmdb_generation();
 }

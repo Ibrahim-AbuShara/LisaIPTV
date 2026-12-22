@@ -273,13 +273,14 @@ static List *list_get(int kind, int cat) {
 static int in_cat(const Tit *t, int cat) { return cat < 0 || t->cat[0] == cat || t->cat[1] == cat || t->cat[2] == cat; }
 
 /* ---- the answers --------------------------------------------------------------------------- */
+static void no_file(char *u) { char *bar = strchr(u, '|'); if (bar) { char *sl = bar; while (sl > u && sl[-1] != '/') sl--; memmove(sl, bar, strlen(bar) + 1); } } /* (a list's backdrop has the poster to fall back on: the poster's file at TMDB is no backdrop) */
 static cJSON *tit_json(const List *l, const Tit *t) {
   cJSON *m = cJSON_CreateObject(); char id[32]; snprintf(id, sizeof id, "%s%u", IDP[l->kind], t->id);
   cJSON_AddStringToObject(m, "id", id); cJSON_AddStringToObject(m, "type", TYPE[l->kind]); cJSON_AddStringToObject(m, "name", str(l, t->name));
   const char *ic = str(l, t->icon);
   if (l->kind == K_LIVE) { if (*ic) cJSON_AddStringToObject(m, "logo", ic); cJSON_AddStringToObject(m, "posterShape", "square"); }
   else { char u[500]; const char *nm = str(l, t->name); int sr = l->kind == K_SERIES; art_url('p', sr, nm, t->year, ic, u, sizeof u); if (u[0]) cJSON_AddStringToObject(m, "poster", u);
-    char q[96]; art_query(nm, q, sizeof q); if (q[0] && art_on()) { art_url('b', sr, nm, t->year, ic, u, sizeof u); if (!strncmp(u, ART_SCHEME, 8)) { char *f = strrchr(u, '/'), *bar = strchr(u, '|'); (void)f; if (bar) { char *sl = bar; while (sl > u && sl[-1] != '/') sl--; memmove(sl, bar, strlen(bar) + 1); } /* (the poster's file is no backdrop) */ cJSON_AddStringToObject(m, "background", u); } art_url('l', sr, nm, t->year, "", u, sizeof u); if (u[0]) cJSON_AddStringToObject(m, "logo", u); }
+    if (art_known(nm, sr)) { art_url('b', sr, nm, t->year, ic, u, sizeof u); if (!strncmp(u, ART_SCHEME, 8)) { no_file(u); cJSON_AddStringToObject(m, "background", u); } art_url('l', sr, nm, t->year, "", u, sizeof u); if (u[0]) cJSON_AddStringToObject(m, "logo", u); }
     char y[16]; if (t->year) { snprintf(y, sizeof y, "%d", t->year); cJSON_AddStringToObject(m, "releaseInfo", y); } if (t->rating) { snprintf(y, sizeof y, "%.1f", t->rating / 10.0); cJSON_AddStringToObject(m, "imdbRating", y); } }
   return m;
 }
@@ -387,7 +388,9 @@ static char *ans_meta(const Acct *a, int kind, const char *id, size_t *len, int 
   { int cat = (int)js_num(m, "iptvCat", -1); if (cat >= 0) { char g[64]; cats_name(kind, cat, g, sizeof g); add_str(m, "iptvGenre", g); } }
   { char u[500]; const char *nm = js_str(m, "name", ""), *own; int sr = kind == K_SERIES, y = atoi(js_str(m, "releaseInfo", "0")), had = js_str(m, "logo", NULL) != NULL; /* sharper artwork: the list's own address where there is one (the same picture, already loaded), else by this page's name and year */
     if (!had && y) { art_url('l', sr, nm, y, "", u, sizeof u); add_str(m, "logo", u); }
-    own = js_str(m, "background", ""); if (strncmp(own, ART_SCHEME, 8)) { art_url('b', sr, nm, y, own, u, sizeof u); if (u[0]) { cJSON_DeleteItemFromObjectCaseSensitive(m, "background"); add_str(m, "background", u); } }
+    char ib[24] = ""; if (in) { static const char *const IDK[] = { "tmdb_id", "tmdb", NULL }; first_field(in, IDK, ib, sizeof ib); if (!ib[0] && md) first_field(md, IDK, ib, sizeof ib); } int tid = atoi(ib);
+    own = js_str(m, "background", ""); int list = tid > 0 && art_tmdb_on() && !strncmp(own, ART_SCHEME, 8) && strchr(own, '|'); if (list) own = strchr(own, '|') + 1; /* (TMDB's number is surer than the name) */
+    if (strncmp(own, ART_SCHEME, 8)) { art_url_id('b', sr, nm, y, tid, own, u, sizeof u); if (list) no_file(u); if (u[0]) { cJSON_DeleteItemFromObjectCaseSensitive(m, "background"); add_str(m, "background", u); } }
     own = js_str(m, "poster", ""); if (strncmp(own, ART_SCHEME, 8)) { art_url('p', sr, nm, y, own, u, sizeof u); if (u[0]) { cJSON_DeleteItemFromObjectCaseSensitive(m, "poster"); add_str(m, "poster", u); } } }
   if (kind == K_SERIES) { cJSON *vs = cJSON_AddArrayToObject(m, "videos"); const cJSON *eps = inf ? episode_lists(inf->j) : NULL, *list, *ep; char show[40]; iso_time(946684800, show, sizeof show); { const char *r = js_str(m, "released", NULL); if (r) copy(show, sizeof show, r); }
     if (eps) cJSON_ArrayForEach(list, eps) if (cJSON_IsArray(list)) { int k = 0; cJSON_ArrayForEach(ep, list) { k++; int s = ep_season(list, ep), e = (int)js_numstr(ep, "episode_num", k); const cJSON *ei = js_obj(ep, "info"); char t[300], u[256];

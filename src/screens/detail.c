@@ -75,7 +75,8 @@ static const char *mname(void) { const char *n = js_str(D.meta, "locName", NULL)
 
 /* ---- watched ---- */
 static void load_watched(void) {
-  D.ver++; free(D.watched); D.watched = NULL; D.resVid[0] = 0; D.resPct = 0; if (!is_series()) return;
+  D.ver++; free(D.watched); D.watched = NULL; D.resVid[0] = 0; D.resPct = 0;
+  if (!is_series()) { const cJSON *fs = js_obj(lib_get(ID()), "state"); double fd = js_num(fs, "duration", 0); if (fd > 0) D.resPct = (float)(js_num(fs, "timeOffset", 0) / fd); return; } /* (a film: how far it was watched, on its cover) */
   cJSON *lib = lib_get(ID()); const cJSON *st = js_obj(lib, "state"); const cJSON *videos = js_arr(D.meta, "videos");
   int n = videos ? cJSON_GetArraySize(videos) : 0;
   if ((lib || tw_on()) && n) { D.watched = calloc(n, sizeof(int)); if (D.watched) lib_ep_watched_map(lib, videos, D.watched); } /* (not in the library: Trakt's marks alone) */
@@ -305,7 +306,7 @@ static float names_h_now(void) { int two = 0, role = 0; for (int i = 0; i < D.np
 
 /* ---- what the page draws, made once: again when the details, the library, the language or the minute move ---- */
 /* one episode card's words and picture address, as draw_ep shows them */
-typedef struct { int unrel, w, res, epNum; float tagW; const char *ov; char rel[64], src[512], tag[96], title[300], info[160], ovb[300]; } EpRec;
+typedef struct { int unrel, w, res, epNum; float tagW, pct; const char *ov; char rel[64], src[512], tag[96], title[300], info[160], ovb[300]; } EpRec;
 static struct {
   int ok; unsigned ver, lv, lg, frame, tv; long mn, mnNow;
   char btnLbl[B_KINDS][64]; const char *btnIcon[B_KINDS]; float btnW[B_KINDS]; int wNow; int mark;   /* the buttons by kind */
@@ -351,7 +352,8 @@ static void ep_make(EpRec *r, int i) {
   { char *src = r->src, *p = strstr(src, "image.tmdb.org/t/p/"); if (p) { p += 19; char *e = strchr(p, '/'); if (e) { char rest[512]; snprintf(rest, sizeof rest, "%s", e); snprintf(p, sizeof r->src - (p - src), "w400%s", rest); } } }
   r->tag[0] = 0; r->tagW = 0;
   if (r->unrel) { if (r->rel[0]) snprintf(r->tag, sizeof r->tag, "%s", T1("Upcoming · {d}", "d", r->rel)); else snprintf(r->tag, sizeof r->tag, "%s", T("Upcoming")); r->tagW = text_width(r->tag, 22, 600, 0.2f) + 50; } /* (sentence case, on dark glass: see draw_ep) */
-  r->res = !strcmp(js_str(v, "id", ""), D.resVid);
+  r->res = !strcmp(js_str(v, "id", ""), D.resVid); r->pct = r->res ? D.resPct : 0;
+  { double ed, es = lib_ep_place(ID(), js_str(v, "id", ""), &ed); if (es > 0 && ed > 0) r->pct = (float)(es / ed); } /* (its own place) */
   const char *nm = js_str(v, "name", js_str(v, "title", NULL)); if (nm && *nm) snprintf(r->title, sizeof r->title, "%d. %s", r->epNum, nm); else { char n[16]; snprintf(n, sizeof n, "%d", r->epNum); snprintf(r->title, sizeof r->title, "%d. %s", r->epNum, T1("Episode {n}", "n", n)); }
   { char rt[32] = ""; int mn = sb_runtime_min(js_str(v, "runtime", "")); if (mn) sb_fmt_runtime(mn, rt, sizeof rt); else snprintf(rt, sizeof rt, "%s", js_str(v, "runtime", "")); snprintf(r->info, sizeof r->info, "%s%s%s", r->rel, r->rel[0] && rt[0] ? "  ·  " : "", rt); }
   r->ov = js_str(v, "overview", js_str(v, "description", ""));
@@ -714,7 +716,7 @@ static void draw_ep(int i, float x, float y, int parts) { /* parts: 1 the still 
     gfx_shadow(tx, ty0 + 4, tw, th, th / 2, 18, BLACK_A(110)); gfx_rrect(tx, ty0, tw, th, th / 2, RGBA(0x0f, 0x0d, 0x0c, 178)); gfx_rrect_v(tx, ty0, tw, th, th / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(tx, ty0, tw, th, th / 2, 1, WHITE_A(46));
     gfx_circle(tx + 22, ty0 + th / 2, 5, ACC2); text_draw(tag, tx + 36, ty0 + 7, 22, 600, WHITE_A(245), 0.2f, 0, ALIGN_LEFT); }
   if (w) { float bx = app_rtl() ? x + 12 : x + TW - 12 - 42; gfx_shadow(bx, y + 14, 42, 42, 21, 10, BLACK_A(140)); gfx_circle(bx + 21, y + 12 + 21, 21, acc_a(0.96f)); icon_draw("check", bx + 8, y + 12 + 8, 26, WHITE_A(255)); }
-  else if (r->res && D.resPct > 0.01f && D.resPct < 0.97f) { float bw = TW - 28, pw = bw * D.resPct; gfx_rrect(x + 14, y + TH - 13 - 6, bw, 6, 3, WHITE_A(61)); gfx_rrect(app_rtl() ? x + 14 + bw - pw : x + 14, y + TH - 13 - 6, pw, 6, 3, ACC3); } /* inset and rounded */
+  else if (r->pct > 0.005f && r->pct < 0.97f) { float bw = TW - 28, pw = bw * r->pct; gfx_rrect(x + 14, y + TH - 13 - 6, bw, 6, 3, WHITE_A(61)); gfx_rrect(app_rtl() ? x + 14 + bw - pw : x + 14, y + TH - 13 - 6, pw, 6, 3, ACC3); } /* inset and rounded */
   if (!(parts & 2)) return;
   } /* (the still) */
   const char *title = r->title;
@@ -772,7 +774,10 @@ static void draw(void) {
       float slide = D.posterPh ? 0 : 40; /* late (its placeholder was up): it fades in place over it; on time: it slides in a little as the page opens */
       if (t) { gfx_opacity_push(pin); gfx_shadow(px + (rtl ? -1 : 1) * slide * (1 - pin), py + 18, 330, 495, 16, 50, BLACK_A(191)); gfx_opacity_pop(); } /* under the placeholder: it never darkens it */
       if (wait) { if (t) gfx_opacity_push(1 - pin); ph_box(px, py, 330, 495, 16); if (t) gfx_opacity_pop(); }
-      if (t) { float cdx = (rtl ? -1 : 1) * slide * (1 - pin); gfx_opacity_push(pin); gfx_image(t, px + cdx, py, 330, 495, 0, WHITE_A(255), 0, 0, 1, 1); gfx_opacity_pop(); } /* its own picture: it slides in a little from the edge as it fades in */
+      if (t) { float cdx = (rtl ? -1 : 1) * slide * (1 - pin); gfx_opacity_push(pin); gfx_image(t, px + cdx, py, 330, 495, 0, WHITE_A(255), 0, 0, 1, 1); 
+        if (DC.wNow) { float kx = rtl ? px + cdx + 16 : px + cdx + 330 - 16 - 56, ky = py + 16; gfx_shadow(kx, ky + 3, 56, 56, 28, 12, BLACK_A(130)); gfx_circle(kx + 28, ky + 28, 28, ACC | 0xff000000u); gfx_ring(kx, ky, 56, 56, 28, 1.5f, WHITE_A(80)); icon_draw("check", kx + 12, ky + 12, 32, ACC_FG); } /* finished: the cards' check */
+        else if (!is_series() && D.resPct > 0.005f && D.resPct < 0.97f) { float bw = 330 - 32, pw = bw * D.resPct, bx = px + cdx + 16, by = py + 495 - 22; gfx_rrect(bx, by, bw, 6, 3, BLACK_A(120)); gfx_rrect(bx, by, bw, 6, 3, WHITE_A(80)); gfx_rrect(rtl ? bx + bw - pw : bx, by, pw, 6, 3, ACC3); }
+        gfx_opacity_pop(); } /* its own picture: it slides in a little from the edge as it fades in */
       gfx_scale_pop(); gfx_offset_pop(); gfx_opacity_pop(); } }
   /* head: the logo or the name (which waits unseen up to 0.9 s for the logo), the meta line */
   int drewLogo = 0; float nameH = (DC.nameN ? DC.nameN : 1) * 78 * 1.04f;

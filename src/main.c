@@ -69,6 +69,8 @@ static void on_crash(int sig, siginfo_t *si, void *uc) {
 #endif
 #include "core/castlink.h"
 #include "core/applog.h"
+#include "core/art.h"
+#include "core/tmdb.h"
 #include "core/crashrep.h"
 #include "core/live.h"
 #include "platform/plat.h"
@@ -314,6 +316,7 @@ int main(int argc, char **argv) {
   if (memMb <= 0 && gfx_scale() > 1) img_set_budget_mb(512); /* (a computer drawing above 1080p) */
   if (memMb > 0) img_set_budget_mb(memMb < 1200 ? 40 : memMb < 3000 ? 128 : 192); /* pictures under the RAM the TV has (the shared atlas, backdrop and text add ~20 MB) */
   i18n_init(plat_asset_dir(), getenv("SB_LANG") ? getenv("SB_LANG") : store_get("uiLang", "auto")); /* SB_LANG=ar: development */
+  tmdb_init(); art_tmdb = tmdb_call_any; /* (the key is known before the first list is read: its pictures are looked up with it) */
   crashrep_stage("fonts"); if (!text_init(plat_asset_dir(), gfx_scale())) return 1;
   if (getenv("SB_WHOS_FIT")) { extern int whos_fit_check(const char *assetDir); int bad = whos_fit_check(plat_asset_dir()); return bad ? 2 : 0; } /* (development / test: the words of the profiles pages in every language) */
   if (getenv("SB_CRASHCARD_FIT")) { extern int crashcard_fit_check(const char *assetDir); int bad = crashcard_fit_check(plat_asset_dir()); return bad ? 2 : 0; } /* (development / test: the crash card's words in every language) */

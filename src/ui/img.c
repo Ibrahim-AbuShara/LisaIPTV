@@ -311,7 +311,7 @@ static Img *request_as(const char *key, const char *src, int w, int h, int fit, 
     if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && !im->tex && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; enqueue(im); } } /* it was loaded for its colours only (or let go): now load it to draw */
     return im; }
   if (pfMode && usedBytes > budgetBytes * 9 / 10) return NULL; /* a look-ahead never crowds out what is on screen */
-  if (drawScale > 1 && w == 1280 && h == 720) { w = 1920; h = 1080; } /* (a backdrop is drawn over the whole screen) */
+  if ((drawScale > 1 || budgetBytes >= 100L * 1024 * 1024) && w == 1280 && h == 720) { w = 1920; h = 1080; } /* (a backdrop is drawn over the whole screen: every pixel of it where the picture memory allows, 8 MB each) */
   if (drawScale != 1) { w = (int)(w * drawScale + 0.999f); h = (int)(h * drawScale + 0.999f); radius *= drawScale; }
   im = calloc(1, sizeof *im); im->url = strdup(key); im->src = key == src ? im->url : strdup(src); im->hash = hs; im->w = w; im->h = h; im->fit = fit; im->radius = radius; im->lastUse = frameNo; im->askAt = mono_s();
   im->wantTex = 1; im->pfOnly = pfMode;

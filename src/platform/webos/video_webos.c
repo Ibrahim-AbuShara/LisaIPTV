@@ -59,7 +59,7 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static volatile unsigned session;
 /* shared with the glib thread (under mu) */
 static struct {
-  char mediaId[64]; VidState st; int live, loaded, ended, error, playing, pausedByUs, audioUnsup;
+  char mediaId[64]; VidState st; int live, loaded, ended, error, playing, pausedByUs, audioUnsup, volSent;
   char err[160]; double pos, dur, bufEnd, fps; int w, h, rate; long bits; char hdr[24], scan[24];
   VidTrack aud[16]; int naud; VidTrack txt[24]; int ntxt; int curAud, curTxt;
   int bindWanted, died, diedBehind;
@@ -261,7 +261,7 @@ static float rateOn = 1;            /* the speed this pipeline was last sent (a 
 static Uint32 rateSentAt, rateDue;  /* presses close together: one setPlayRate per 350 ms, the last one asked wins */
 static volatile int rateSwallowed;  /* a buffering report hidden by that grace and not yet over: shown once the grace ends */
 static Uint32 rateGraceTo;          /* the pipeline refills its buffer for a moment on a new speed: no wait ring and no held clock for that */
-static void send_rate(void);
+static void send_rate(void); static void send_volume(const char *mid);
 static double pos_now(void);
 static bool on_event(LSHandle *h, LSMessage *m, void *ctx) {
   (void)h; const char *p = lsPayload(m); if (!p) return true; if ((unsigned)(uintptr_t)ctx != session) return true;
@@ -301,11 +301,18 @@ static bool on_event(LSHandle *h, LSMessage *m, void *ctx) {
       if (timed.on) v += timed.off;
       lastCT = v; S.pos = v; posAt = SDL_GetTicks() / 1000.0; } }
   { double v = num_of(p, "\"duration\":"); if (timed.on) S.dur = timed.dur; else if (v > 0) S.dur = v / 1000.0; }
+  char startMid[64] = ""; if (strstr(p, "\"playing\"") && !S.volSent) { S.volSent = 1; snprintf(startMid, sizeof startMid, "%s", S.mediaId); }
   pthread_mutex_unlock(&mu);
+  if (startMid[0]) send_volume(startMid); /* (once per stream, its sound path connected by now) */
   return true;
 }
 static void start_load(void);
 static volatile int startSilent; /* (video_start_silent) */
+/* the volume the stream now loaded should have. The TV can keep the last one set over to the app's next stream (webOS 10:
+   a channel's preview leaves at 0, and every film and channel after it played without sound), so each new stream is told
+   its own, as it loads and again as it starts */
+static volatile int volWant = 100;
+static void send_volume(const char *mid) { char b[128]; snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d}", mid, volWant); call("setVolume", b, NULL, NULL); fprintf(stderr, "[video] volume %d for this stream\n", volWant); }
 void video_start_silent(int on) { startSilent = on; }
 static int txtPending = -2;         /* a subtitle choice made before the pipeline had loaded: sent once it has (-2 none) */
 static bool on_load(LSHandle *h, LSMessage *m, void *ctx) {
@@ -317,7 +324,8 @@ static bool on_load(LSHandle *h, LSMessage *m, void *ctx) {
   char b[128];
   snprintf(b, sizeof b, "{\"connectionId\":\"%s\"}", mid); call("notifyForeground", b, NULL, NULL);
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", mid); call("subscribe", b, on_event, ctx);
-  if (startSilent) { snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":0}", mid); call("setVolume", b, NULL, NULL); } /* (held for its previews: silent from its first sound) */
+  if (startSilent) volWant = 0;
+  send_volume(mid); /* (held for its previews: silent from its first sound) */
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", mid); call("play", b, NULL, NULL); /* the pipeline picks its default tracks itself (choosing before sourceInfo can stall it) */
   return true;
 }
@@ -430,8 +438,8 @@ void video_set_live(int on) { liveSrc = on; }
 void video_live_rejoin(void) { resume.pause = 0;
   if (!url[0]) return; pthread_mutex_lock(&mu); int aud = S.curAud, txt = S.curTxt; S.pausedByUs = 0; pthread_mutex_unlock(&mu);
   fprintf(stderr, "[video] a live broadcast played again after a pause: joined where it is now\n"); resume.on = 1; resume.at = 0; resume.aud = aud; resume.txt = txt; start_load(); }
-void video_load(const char *u) { liveSrc = 0; resume.on = 0; resume.pause = 0; timed.on = 0; snprintf(url, sizeof url, "%s", u ? u : ""); start_load(); }
-void video_load_timed(const char *base, double durSec) { resume.pause = 0;
+void video_load(const char *u) { volWant = 100; liveSrc = 0; resume.on = 0; resume.pause = 0; timed.on = 0; snprintf(url, sizeof url, "%s", u ? u : ""); start_load(); }
+void video_load_timed(const char *base, double durSec) { volWant = startSilent ? 0 : 100; resume.pause = 0;
   resume.on = 0; timed.on = 1; timed.off = 0; timed.dur = durSec; snprintf(timed.base, sizeof timed.base, "%s", base); snprintf(url, sizeof url, "%s?t=0", base); start_load();
 }
 static void simple(const char *method) { char mid[64]; pthread_mutex_lock(&mu); snprintf(mid, sizeof mid, "%s", S.mediaId); pthread_mutex_unlock(&mu); if (!mid[0]) return; char b[160]; snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", mid); call(method, b, NULL, NULL); }
@@ -439,6 +447,7 @@ void video_play(void) { resume.pause = 0; pthread_mutex_lock(&mu); S.pausedByUs 
 /* the stream's own volume (0-100), reached over easeMs (the media service's own ease: no steps of ours) */
 int video_has_media(void) { pthread_mutex_lock(&mu); int h = S.mediaId[0] != 0; pthread_mutex_unlock(&mu); return h; }
 void video_set_volume(int pct, int easeMs) {
+  volWant = pct < 0 ? 0 : pct > 100 ? 100 : pct;
   char mid[64]; pthread_mutex_lock(&mu); snprintf(mid, sizeof mid, "%s", S.mediaId); pthread_mutex_unlock(&mu); if (!mid[0]) return;
   if (pct < 0) pct = 0; if (pct > 100) pct = 100; char b[200];
   if (easeMs > 0) snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d,\"ease\":{\"duration\":%d,\"type\":\"Linear\"}}", mid, pct, easeMs);

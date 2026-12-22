@@ -15,6 +15,7 @@ static size_t wr(char *p, size_t a, size_t b, void *u) { S *s = u; return s->f((
 int net_stream_sync_z(const char *url, int ms, NetSink f, void *ud) { CURL *c = curl_easy_init(); S s = { f, ud }; long st = 0; curl_easy_setopt(c, CURLOPT_URL, url); curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)ms); curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr); curl_easy_setopt(c, CURLOPT_WRITEDATA, &s); curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, ""); curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L); CURLcode e = curl_easy_perform(c); if (!e) curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &st); curl_easy_cleanup(c); return (int)st; }
 const char *store_get(const char *k, const char *d) { (void)k; return d; } unsigned char *cache_read(const char *k, long a, size_t *l) { (void)k; (void)a; (void)l; return NULL; } void cache_write(const char *k, const unsigned char *d, size_t l) { (void)k; (void)d; (void)l; } /* (core/art.c's part) */
 typedef struct { unsigned char *b; size_t n; } B;
+unsigned char *net_fetch_sync_hdr(const char *u, const char *h, size_t *l, int *st, int ms) { (void)u; (void)h; (void)ms; *l = 0; *st = 0; return NULL; }
 static int keep(const unsigned char *p, size_t k, void *u) { B *b = u; if (!p) return 1; b->b = realloc(b->b, b->n + k + 1); memcpy(b->b + b->n, p, k); b->n += k; b->b[b->n] = 0; return 1; }
 unsigned char *net_fetch_sync(const char *url, size_t *len, int *status, int ms) { B b = { 0 }; *status = net_stream_sync_z(url, ms, keep, &b); *len = b.n; return b.b; }
 
