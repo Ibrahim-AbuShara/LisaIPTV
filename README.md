@@ -16,7 +16,7 @@ LisaIPTV ships with no channels and no content: you need your own IPTV subscript
 **You need**
 - an LG TV with webOS 3 or later
 - a computer on the same network as the TV
-- the file `tv.lisaiptv.app_1.0.2_arm.ipk` from this repository's [Releases](../../releases) page
+- the file `tv.lisaiptv.app_1.0.4_arm.ipk` from this repository's [Releases](../../releases) page
 
 ### 1. Turn on Developer Mode on the TV
 1. Make a free LG developer account on the [webOS TV developer site](https://webostv.developer.lge.com/).
@@ -39,7 +39,7 @@ ares-setup-device
 Choose **add**: a name (`tv`), the TV's IP address, port `9922`, user `prisoner`. Then:
 ```
 ares-novacom --device tv --getkey
-ares-install --device tv tv.lisaiptv.app_1.0.2_arm.ipk
+ares-install --device tv tv.lisaiptv.app_1.0.4_arm.ipk
 ares-launch --device tv tv.lisaiptv.app
 ```
 `--getkey` asks for the passphrase shown on the TV (capital letters matter).
@@ -75,10 +75,10 @@ which needs a free key of your own:
 - Films and episodes carry on from where you left them, each with a progress bar, and get a check mark once finished
 - Up to five profiles, subtitles and audio choice, playback speed, next episode, a screen saver
 - **Sharper pictures:** posters, backdrops and title logos in high resolution where the title can be found; channel logos and titles that are not found keep the provider's picture. With a TMDB key, Arabic names are looked up too
-- **Popular now** (from 1.0.4, needs a TMDB key): the first row on Home mixes films and series popular in the Middle East, of any year, that your provider has
-- **Latest** (from 1.0.4): with a TMDB key, new films and series in the Middle East come first, then the rest of what your provider added last
-- **Match summaries** (from 1.0.4) stay out of the film and series rows; search still finds them
-- **A poster in the TV's apps row** (from 1.0.4, needs a TMDB key): the first popular title gets its own icon next to LisaIPTV, which opens the app on it. It is renewed when the app is opened
+- **Popular now** (needs a TMDB key): the first row on Home mixes films and series popular in the Middle East, of any year, that your provider has
+- **Latest**: with a TMDB key, new films and series in the Middle East come first, then the rest of what your provider added last
+- **Match summaries** stay out of the film and series rows; search still finds them
+- **A poster in the TV's apps row** (needs a TMDB key): the first popular title gets its own icon next to LisaIPTV, which opens the app on it. It is renewed when the app is opened
 - 28 languages, Arabic included; a few of the new texts are in English only
 
 ## Privacy
