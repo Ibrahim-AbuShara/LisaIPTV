@@ -274,7 +274,7 @@ void usb_pump(void) {
     if (h) reached(); else if (u && tellJail == 0) jail_seen();
     if (!u) tellJail = 0; else if (tellJail == 0) tellJail = usb_blocked() && *store_get("usbBlockedTold", "") ? 2 : 1; /* (out of reach for good: said once, then only in Settings) */
   }
-  if (ask && calm()) { ask = 0; fprintf(stderr, "[usb] notice: use the drive for torrents?\n"); update_notice(T("USB drive found"), T("Set up"), open_usb_setting); }
+  ask = 0; /* (the IPTV edition keeps nothing on a drive: nothing to offer) */
   if (tellJail == 1 && calm()) { tellJail = 2; /* (like the update: from the Settings icon) */
     if (usb_blocked()) { store_set("usbBlockedTold", "true"); update_notice(T("USB not available"), T("Why"), open_usb_restart); }
     else update_notice(T("Restart the TV for USB"), T("Why"), open_usb_restart); }

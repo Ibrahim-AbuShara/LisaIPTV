@@ -96,23 +96,20 @@ static const struct { const char *t, *l, *b[MAXB], *ic[MAXB]; int pv, ctl; } TOU
     { "Hold to open its menu", "Add it to your Library or mark it as watched", "Its trailer, start over, or something similar" },
     { "@ok", "plus", "similar" }, PV_HOLD, 0 },
   { "The best stream", "Play picks the stream that plays best here, from:",
-    { "Your internet speed", "What your TV plays: resolution, codecs, HDR", "For torrents, how many peers share it", "Hold Play to show all streams", "Play the best stream automatically" },
-    { "g_speed", "p_asp", "g_stack", "@ok", "g_bolt" }, PV_STREAMS, 1 },
-  { "Subtitles", "In your language, with nothing to install.",
-    { "OpenSubtitles is built in", "Your subtitle addons have their own tab", "Out of sync? It is lined up by itself", "Styled subtitles, as the film made them" },
-    { "p_subs", "set_addon", "g_sync", "g_type" }, PV_SUBS, 0 },
-  { "Torrents", "Made for TVs with as little as 512 MB.",
-    { "They start in seconds: only a small part is kept in memory", "Short on memory? Plug in a USB drive, then turn it on in Settings" },
-    { "g_chip", "g_usb" }, PV_TORRENTS, 0 },
+    { "Your internet speed", "What your TV plays: resolution, codecs, HDR", "Hold Play to show all streams", "Play the best stream automatically" },
+    { "g_speed", "p_asp", "@ok", "g_bolt" }, PV_STREAMS, 1 },
+  { "Subtitles", "The ones inside a film or an episode, shown your way.",
+    { "In the player, press Up and choose Subtitles", "Out of sync? It is lined up by itself", "Styled subtitles, as the film made them" },
+    { "p_subs", "g_sync", "g_type" }, PV_SUBS, 0 },
   { "Your phone as a keyboard", "Typing with a remote is slow. Use your phone instead.",
     { "Open Search: the code is under the keyboard", "Scan it with your phone\xe2\x80\x99s camera", "Type there and it lands on the TV" },
     { "nav_search", "g_phone", "g_wifi" }, PV_PHONE, 0 },
   { "Your keys", "Two keys bring more. OK shows the code for one; you can always add them later in Settings \xe2\x80\xba Keys.",
     { "TMDB: titles and descriptions in your language, and its reviews", "Trakt: the rating, how people spread theirs, and their comments" },
     { "set_lang", "reviews" }, PV_YOURKEYS, 0 },
-  { "Thank you", "Made by one person in free time. No ads and no tracking.",
-    { "Something wrong? Settings \xe2\x80\xba About \xe2\x80\xba Share logs", "Enjoying it? Support it, or star it on GitHub" },
-    { "g_bug", "g_heart" }, PV_THANKS, 0 },
+  { "Thank you", "LisaIPTV is Stremio Origin, changed to play from your IPTV account. No ads and no tracking.",
+    { "Your account stays on this TV", "Enjoying the design? Support the original, or star it on GitHub" },
+    { "set_acct", "g_heart" }, PV_THANKS, 0 },
 };
 #define NTOUR (int)(sizeof TOUR / sizeof TOUR[0])
 static int ykOff; /* the keys page's first step, when TMDB is built in: Trakt's */
@@ -242,7 +239,7 @@ static void press(int key, const char *label, float k, float pr, float x, float 
   if (pr > 0 && pr < 1) { float b = sinf(3.14159f * pr); if (b > pressNow) { pressNow = b; keyNow = key; } } /* (what it presses feels it, the next frame) */
   if (k <= 0.004f) return; float w = 2 * (42 + 10 + text_width(label, 22, 600, 0)) + 64, h = 108, s = 1 - 0.07f * sinf(3.14159f * cl01(pr));
   gfx_opacity_push(k); gfx_offset_push(0, 16 * (1 - k)); gfx_scale_push(s, s, x, y);
-  gfx_shadow(x - w / 2, y - h / 2 + 12, w, h, h / 2, 40, BLACK_A(120)); gfx_rrect(x - w / 2, y - h / 2, w, h, h / 2, RGBA(22, 20, 30, 230)); gfx_rrect_v(x - w / 2, y - h / 2, w, h, h / 2, WHITE_A(22), WHITE_A(0)); gfx_ring(x - w / 2, y - h / 2, w, h, h / 2, 1, WHITE_A(40));
+  gfx_shadow(x - w / 2, y - h / 2 + 12, w, h, h / 2, 40, BLACK_A(120)); gfx_rrect(x - w / 2, y - h / 2, w, h, h / 2, RGBA(0x19, 0x15, 0x13, 230)); gfx_rrect_v(x - w / 2, y - h / 2, w, h, h / 2, WHITE_A(22), WHITE_A(0)); gfx_ring(x - w / 2, y - h / 2, w, h, h / 2, 1, WHITE_A(40));
   if (pr > 0 && pr < 1) gfx_ring_out(x - w / 2, y - h / 2, w, h, h / 2, 3 + 10 * pr, col_alpha(key == K_RED ? RGB(0xef, 0x3b, 0x3b) : key == K_GREEN ? RGB(0x2f, 0xd6, 0x6b) : ACC2 | 0xff000000u, 0.6f * (1 - pr)));
   if (gfx_mirrored()) key = key == K_LEFT ? K_RIGHT : key == K_RIGHT ? K_LEFT : key; /* (mirrored: the arrow the viewer really presses) */
   gfx_scale_push(2, 2, x - w / 2 + 32, y); key_hint(x - w / 2 + 32, y, key, label, WHITE_A(250), 0); gfx_scale_pop();
@@ -256,20 +253,20 @@ static void custom_preview(int home, float x, float y, float w, float h);
 static void settings_page(float a, int focus, float usbOn, int about) { /* about: 0 Playback, 1 About, 2 Home Studio (its tab lit, its picture) */
   if (a <= 0.004f) return; gfx_opacity_push(a); sgPage = a;
   gfx_rect(0, 0, SB_W, SB_H, PAGE); porbs(0, 1);
-  static const char *IC[7] = { "set_play", "pf_edit", "ps_picture", "set_aud", "set_lang", "set_addon", "info" }, *LB[7] = { "Playback", "Home Studio", "Player Studio", "Audio and subtitles", "Language", "Addons", "About" }; /* (Subtitles' languages are in Audio and subtitles; how they look: Player Studio) */
+  static const char *IC[7] = { "set_play", "pf_edit", "ps_picture", "set_aud", "set_lang", "set_addon", "info" }, *LB[7] = { "Playback", "Home Studio", "Player Studio", "Audio and subtitles", "Language", "Channels and titles", "About" }; /* (Subtitles' languages are in Audio and subtitles; how they look: Player Studio) */
   float cx = 160, y = 150; int at = about == 1 ? 6 : about == 2 ? 1 : 0; /* (Settings as it is: General, then Account and system) */
   text_draw(T("General"), cx + 20, y, 22, 600, WHITE_A(158), 0, 460, ALIGN_LEFT); y += 44;
   for (int i = 0; i < 7; i++) { if (i == 4) { text_draw(T("Account and system"), cx + 20, y + 14, 22, 600, WHITE_A(158), 0, 460, ALIGN_LEFT); y += 58; }
     int f = i == at && focus < 0, cur = i == at; if (f) gfx_rrect(cx, y, 500, 64, 18, ACC | 0xff000000u);
     icon_draw(IC[i], cx + 20, y + 17, 30, f ? ACC_FG : cur ? ACC3 : WHITE_A(140)); text_draw(T(i == 1 && home_rows_only() ? "Arrange rows" : LB[i]), cx + 70, y + 32 - text_line_height(27) / 2.0f, 27, 600, f ? ACC_FG : cur ? WHITE_A(255) : WHITE_A(204), -0.2f, 410, ALIGN_LEFT); y += 64; }
   float px = 720, py = 150, pw = 1040, ph = about == 2 ? 34 + 46 + 18 + (1040 - 60) * 9 / 16.0f + 30 : 810;
-  gfx_rrect(px, py, pw, ph, 24, RGBA(21, 19, 28, 150)); gfx_rrect_v(px, py, pw, ph, 24, WHITE_A(10), WHITE_A(0)); gfx_ring(px, py, pw, ph, 24, 1, WHITE_A(22));
+  gfx_rrect(px, py, pw, ph, 24, RGBA(0x17, 0x14, 0x12, 150)); gfx_rrect_v(px, py, pw, ph, 24, WHITE_A(10), WHITE_A(0)); gfx_ring(px, py, pw, ph, 24, 1, WHITE_A(22));
   text_draw(T(about == 2 ? (home_rows_only() ? "Arrange rows" : "Home Studio") : about ? "About" : "Playback"), px + 54, py + 40, 38, 700, WHITE_A(255), -0.5f, 900, ALIGN_LEFT);
   if (about == 2) { custom_preview(1, px + 30, py + 98, pw - 60, (pw - 60) * 9 / 16.0f); gfx_opacity_pop(); return; } /* (its page: the studio playing on its own, as Settings shows it) */
   if (about) { /* About as it is (settings.c): the app's card (its icon, name, version, Up to date, What's new), then its rows */
-    float cx = px + 30, cw = pw - 60, cy = py + 98, ch = 200; gfx_rrect(cx, cy, cw, ch, 18, RGB(0x1c, 0x1a, 0x24));
+    float cx = px + 30, cw = pw - 60, cy = py + 98, ch = 200; gfx_rrect(cx, cy, cw, ch, 18, RGB(0x1f, 0x1b, 0x18));
     { static char icn[1100]; if (!icn[0]) snprintf(icn, sizeof icn, "file://%s/icon.png", plat_asset_dir()); float asp; GLuint t = img_get(icn, 256, 256, &asp); if (t) gfx_image(t, cx + 30, cy + 30, 140, 140, 0, WHITE_A(255), 0, 0, 1, 1); }
-    float tx = cx + 30 + 140 + 30, ty = cy + 24, sh = 16 + text_line_height(26); text_draw("Stremio Origin", tx, ty, 46, 800, WHITE_A(255), -0.8f, 0, ALIGN_LEFT); ty += text_line_height(46) + 4;
+    float tx = cx + 30 + 140 + 30, ty = cy + 24, sh = 16 + text_line_height(26); text_draw("LisaIPTV", tx, ty, 46, 800, WHITE_A(255), -0.8f, 0, ALIGN_LEFT); ty += text_line_height(46) + 4;
     text_draw(T1("Version {v}", "v", update_current()[0] ? update_current() : "1.2.0"), tx, ty, 28, 500, WHITE_A(200), 0, 0, ALIGN_LEFT); ty += text_line_height(28) + 14;
     { const char *u = T("Up to date"), *wl = T("What\xe2\x80\x99s new"); float sw = 40 + text_width(u, 26, 700, 0), ww = 40 + 26 + 10 + text_width(wl, 26, 700, 0);
       gfx_rrect(tx, ty, sw, sh, sh / 2, WHITE_A(24)); text_draw(u, tx + 20, ty + sh / 2 - text_line_height(26) / 2.0f, 26, 700, WHITE_A(230), 0, 0, ALIGN_LEFT);
@@ -284,8 +281,8 @@ static void settings_page(float a, int focus, float usbOn, int about) { /* about
   static const struct { const char *l, *d, *v; int sw; } R[6] = { /* (Playback as it is now; sw: 0 the best stream's own state, 1 on, 2 the USB's, 3 a row that opens, 4 off) */
     { "Play the best stream automatically", "Play starts the best stream for this TV and your internet speed", NULL, 0 },
     { "Play from Home", "OK on a poster starts it at once; hold OK for its page", NULL, 4 }, { "Auto-play next episode", "When an episode ends, the next one starts", NULL, 1 },
-    { "Torrent connections", "TCP only can help on mobile (4G / 5G) routers; a torrent may find fewer peers", "Automatic", 0 }, { "Torrent server", "Torrents download on another computer. This TV only", NULL, 3 },
-    { "Cache torrents on USB", "USB drive \xc2\xb7 28 GB free. Faster seeks and less memory used", NULL, 2 } };
+    { "Previews on the seek bar", "Pictures from the film over the bar as you move through it. Off: none are made", NULL, 1 }, { "Next episode card", "Compact: a smaller picture and no summary, more of the film shows", "Large", 0 },
+    { "Picture size", "Original, fill the screen or zoom", "Original", 0 } };
   float ry = py + 120;
   for (int i = 0; i < 6; i++) { float L = px + 54, Rx = px + pw - 54; int f = i == focus;
     if (f) { float pk = ok_press(); lit_box(px + 30, ry - 4, pw - 60, 112, 20, ACC | 0xff000000u, pk);  }
@@ -469,7 +466,7 @@ static void sheet(float sel, float hp, int upTo, float cur, float bestK) {
   char tv[96]; snprintf(tv, sizeof tv, "%s  \xc2\xb7  HEVC  \xc2\xb7  %s", tvl, c && !c->hdr ? "SDR" : "HDR10");
   const char *FT[3] = { T("Your internet"), T("Your TV"), T("Peers") }, *FV[3] = { sp, tv, T("More seeds, faster start") }, *FI[3] = { "g_speed", "p_asp", "g_stack" };
   for (int i = 0; i <= upTo && i < 3; i++) { float a = i < upTo ? 1 : eo(0, 0.35f, cur - i + 0.35f), fy = 560 + i * 128, on = 1 - cl01(fabsf(cur - i));
-    gfx_opacity_push(a); gfx_offset_push(-20 * (1 - a), 0); gfx_rrect(64, fy, 760, 108, 26, col_mix(RGBA(26, 23, 36, 230), RGBA(40, 34, 60, 245), on)); gfx_ring(64, fy, 760, 108, 26, on > 0.5f ? 2 : 1, on > 0.5f ? col_alpha(ACC2, 0.8f) : WHITE_A(36));
+    gfx_opacity_push(a); gfx_offset_push(-20 * (1 - a), 0); gfx_rrect(64, fy, 760, 108, 26, col_mix(RGBA(0x1d, 0x19, 0x16, 230), RGBA(0x2c, 0x26, 0x22, 245), on)); gfx_ring(64, fy, 760, 108, 26, on > 0.5f ? 2 : 1, on > 0.5f ? col_alpha(ACC2, 0.8f) : WHITE_A(36));
     icon_draw(FI[i], 96, fy + 36, 36, ACC2); text_draw(FT[i], 152, fy + 22, 24, 700, WHITE_A(170), 0.6f, 0, ALIGN_LEFT); text_draw(FV[i], 152, fy + 56, 30, 700, WHITE_A(250), -0.2f, 640, ALIGN_LEFT);
     gfx_offset_pop(); gfx_opacity_pop(); }
 }
@@ -482,7 +479,7 @@ static void speed_card(void) {
   static Tween ca; int want = busy || (on && since < 2.6f); tween_to(&ca, want ? 1 : 0, want ? 0.3f : 0.4f, EASE_IN_OUT); tween_tick(&ca, app_dt()); float a = ca.v; if (a <= 0.002f) return;
   gfx_opacity_push(a); gfx_rect(0, 0, SB_W, SB_H, BLACK_A(150)); gfx_scale_push(1.3f, 1.3f, SB_W / 2, SB_H / 2); /* (big in the picture: it reads at its size) */
   float w = 820, h = 430, x = (SB_W - w) / 2, y = (SB_H - h) / 2 + 16 * (1 - a);
-  gfx_shadow(x, y + 24, w, h, 36, 70, BLACK_A(170)); gfx_rrect(x, y, w, h, 36, RGBA(24, 21, 34, 250)); gfx_rrect_v(x, y, w, h * 0.5f, 36, WHITE_A(16), WHITE_A(0)); gfx_ring(x, y, w, h, 36, 1, busy ? WHITE_A(40) : col_alpha(ACC2, 0.7f));
+  gfx_shadow(x, y + 24, w, h, 36, 70, BLACK_A(170)); gfx_rrect(x, y, w, h, 36, RGBA(0x1a, 0x17, 0x14, 250)); gfx_rrect_v(x, y, w, h * 0.5f, 36, WHITE_A(16), WHITE_A(0)); gfx_ring(x, y, w, h, 36, 1, busy ? WHITE_A(40) : col_alpha(ACC2, 0.7f));
   text_draw(busy ? T("Testing your internet speed") : T("Your internet speed"), x + w / 2, y + 44, 30, 700, WHITE_A(240), -0.2f, 0, ALIGN_CENTER);
   double mb = busy ? best_speed_live() : best_net_mbps(); char n[24]; if (mb > 0) snprintf(n, sizeof n, "%.0f", mb); else snprintf(n, sizeof n, "\xe2\x80\x94");
   float nw = text_width(n, 120, 800, -3.0f), uw = text_width("Mbps", 34, 700, 0), nx = x + w / 2 - (nw + 16 + uw) / 2, ny = y + 104;
@@ -502,7 +499,7 @@ static void speed_pill(void) {
   float w = text_width(l, 30, 700, 0) + (on || busy ? 120 : 72), h = 84, x = 64 + 380 - w / 2, y = SB_H - 150, k = on ? eo(0, 0.35f, since) : 1;
   gfx_scale_push(1.25f, 1.25f, x + w / 2, y + h / 2); /* (bigger in the picture) */
   if (x < 40) x = 40;
-  gfx_shadow(x, y + 16, w, h, h / 2, 40, BLACK_A(150)); gfx_rrect(x, y, w, h, h / 2, RGBA(26, 23, 36, 245)); gfx_rrect_v(x, y, w, h, h / 2, WHITE_A(18), WHITE_A(0)); gfx_ring(x, y, w, h, h / 2, 1, on ? col_alpha(ACC2, 0.6f) : WHITE_A(36));
+  gfx_shadow(x, y + 16, w, h, h / 2, 40, BLACK_A(150)); gfx_rrect(x, y, w, h, h / 2, RGBA(0x1d, 0x19, 0x16, 245)); gfx_rrect_v(x, y, w, h, h / 2, WHITE_A(18), WHITE_A(0)); gfx_ring(x, y, w, h, h / 2, 1, on ? col_alpha(ACC2, 0.6f) : WHITE_A(36));
   float tx = x + (on || busy ? 96 : 36);
   if (busy) { float lx = x + 30, ly = y + h / 2 - 1.5f, ph = fmodf((float)app_now() / 1.1f, 1), p = ease_apply(EASE_IN_OUT, ph), sx = lx + 46 * 0.4f * (-1 + 3.5f * p); /* the app's loading line, small */
     gfx_rrect(lx, ly, 46, 3, 1.5f, WHITE_A(40)); gfx_clip_push(lx, ly, 46, 3); gfx_rrect_h(sx, ly, 20, 3, 1.5f, col_alpha(ACC2, 0), ACC2); gfx_rrect_h(sx + 20, ly, 20, 3, 1.5f, ACC2, col_alpha(ACC2, 0)); gfx_clip_pop(); }
@@ -563,14 +560,14 @@ static void osd(float a, const char *fb, const char *peers, float usbLit) {
     if ((long)(et / 60) != sMin || sLg != i18n_gen()) { sMin = (long)(et / 60); sLg = i18n_gen(); struct tm tm; localtime_r(&et, &tm); char e[16]; app_fmt_hm(tm.tm_hour, tm.tm_min, e, sizeof e); snprintf(s, sizeof s, "%s", T1("Ends at {t}", "t", e)); text_upper(s, sizeof s); }
     text_draw(s, W0 - 64, 46 + text_line_height(38) / 2 + 38 + 14, 20, 600, WHITE_A(178), 1.6f, 0, ALIGN_RIGHT); }
   if (peers) { float tw = text_width(peers, 24, 600, 0), w = 16 + 10 + 12 + tw + 20 + 4;
-    lglass_shell(72, 52, w, 46, 23, RGBA(10, 12, 22, 150), 1); gfx_circle(72 + 2 + 16 + 5, 52 + 23, 5, RGB(0x4a, 0xde, 0x80));
+    lglass_shell(72, 52, w, 46, 23, RGBA(0x0e, 0x0c, 0x0b, 150), 1); gfx_circle(72 + 2 + 16 + 5, 52 + 23, 5, RGB(0x4a, 0xde, 0x80));
     text_draw(peers, 72 + 2 + 16 + 10 + 12, 52 + (46 - text_line_height(24)) / 2, 24, 600, WHITE_A(255), 0, 0, ALIGN_LEFT);
     if (usbLit > 0) { float uw = text_width("USB", 24, 600, 0), ux = 72 + 2 + 16 + 10 + 12 + tw - uw; gfx_rrect(ux - 8, 58, uw + 16, 34, 10, col_alpha(ACC2, 0.3f * usbLit)); gfx_ring_out(ux - 8, 58, uw + 16, 34, 10, 2, col_alpha(ACC2, usbLit)); } }
   /* the title, its chips and its line, from the bar up */
   const Item *it = si(4); char yr[8] = ""; if (it) { const char *q = it->metaLine; while (*q && !(q[0] >= '1' && q[0] <= '2' && q[1] >= '0' && q[1] <= '9')) q++; snprintf(yr, sizeof yr, "%.4s", q); }
   float mtTop = ttlBot - L25, infTop = mtTop - 14 - 46; logo(4, bx, infTop - 18, 560, 170);
   static const char *CH[3] = { "4K", "HDR10", "EAC3 5.1" }; float cx = bx;
-  for (int i = 0; i < 3; i++) { float w = 40 + text_width(CH[i], 24, i ? 600 : 800, i ? 0 : 0.5f); gfx_rrect(cx, infTop, w, 46, 23, RGBA(10, 12, 22, 140)); gfx_ring(cx, infTop, w, 46, 23, 2, WHITE_A(56));
+  for (int i = 0; i < 3; i++) { float w = 40 + text_width(CH[i], 24, i ? 600 : 800, i ? 0 : 0.5f); gfx_rrect(cx, infTop, w, 46, 23, RGBA(0x0e, 0x0c, 0x0b, 140)); gfx_ring(cx, infTop, w, 46, 23, 2, WHITE_A(56));
     text_draw(CH[i], cx + 20, infTop + (46 - text_line_height(24)) / 2, 24, i ? 600 : 800, WHITE_A(255), i ? 0 : 0.5f, 0, ALIGN_LEFT); cx += w + 12; }
   { const char *mt[2] = { yr, T1("via {a}", "a", "Addon 1") }; float x = bx, dw = text_width("\xe2\x80\xa2", 25, 400, 0); /* year \xe2\x80\xa2 via its addon */
     for (int i = 0; i < 2; i++) { if (!mt[i][0]) continue; if (x > bx) { text_draw("\xe2\x80\xa2", x + 14, mtTop, 25, 400, WHITE_A(128), 0, 0, ALIGN_LEFT); x += 14 + dw + 14; } x += text_draw(mt[i], x, mtTop, 25, 500, WHITE_A(191), 0, 0, ALIGN_LEFT); } }
@@ -587,7 +584,7 @@ static void osd(float a, const char *fb, const char *peers, float usbLit) {
   if (fi >= 0) lglass_accent(xs[fi], ys[fi], ws[fi] + lw, ws[fi], ws[fi] / 2, 1); /* the lit button: accent glass, its name in it */
   for (int i = 0; i < 7; i++) { float sz = ws[i], y = ys[i]; int f = i == fi; uint32_t ic = f ? ACC_FG : WHITE_A(255);
     if (f) text_draw(T(NM[i]), xs[i] + 70 * sz / 76, y + 38 * sz / 76 - text_line_height(24) / 2.0f, 24, 700, ACC_FG, 0, 0, ALIGN_LEFT);
-    else lglass_shell(xs[i], y, sz, sz, sz / 2, RGBA(16, 16, 24, 90), 0.85f); /* glass at rest */
+    else lglass_shell(xs[i], y, sz, sz, sz / 2, RGBA(0x13, 0x11, 0x0f, 90), 0.85f); /* glass at rest */
     if (!strcmp(ID[i], "spd")) { text_draw("1\xc3\x97", xs[i] + sz / 2, y + sz / 2 - text_line_height(26) / 2.0f, 26, 800, ic, -0.3f, sz - 8, ALIGN_CENTER); continue; } /* (its face: the speed) */
     float is = i ? 34 : 48; icon_draw(ICN[i], xs[i] + sz / 2 - is / 2, y + sz / 2 - is / 2, is, ic); }
   gfx_opacity_pop();
@@ -600,7 +597,7 @@ static void subs_tray(float open, float tab, int col, float row) {
   const char *TB[2] = { T("Subtitles"), T("Addons") }; float tbw[2], tbx[2], tx = 0; for (int i = 0; i < 2; i++) { tbw[i] = 60 + text_width(TB[i], 28, 700, 0); tbx[i] = tx; tx += tbw[i] + 14; }
   float bh = 28 + text_line_height(28), hdH = 28 + text_line_height(28) + 22, W0 = 56 + 4 * CPx - 10, H = 2 + 22 + hdH + 8 + colH + 8 + 20, x = SB_W - 72 - W0, y = SB_H - 178 - H, sc = 0.94f + 0.06f * open;
   gfx_opacity_push(open); gfx_scale_push(sc, sc, x + W0 - 200, SB_H - 100);
-  gfx_rrect(x, y, W0, H, 28, RGBA(18, 16, 28, 204)); gfx_rrect_v(x, y, W0, H, 28, WHITE_A(20), WHITE_A(5)); gfx_ring(x, y, W0, H, 28, 1, WHITE_A(31));
+  gfx_rrect(x, y, W0, H, 28, RGBA(0x14, 0x12, 0x10, 204)); gfx_rrect_v(x, y, W0, H, 28, WHITE_A(20), WHITE_A(5)); gfx_ring(x, y, W0, H, 28, 1, WHITE_A(31));
   float ix = x + 1, cy = y + 1 + 22, tf = col < 0 ? 1 : 0;
   for (int i = 0; i < 2; i++) { float bx2 = ix + 30 + tbx[i]; gfx_rrect(bx2, cy, tbw[i], bh, bh / 2, WHITE_A(16)); gfx_ring(bx2, cy, tbw[i], bh, bh / 2, 1.5f, WHITE_A(46)); }
   { float px = ix + 30 + tbx[0] + (tbx[1] - tbx[0]) * tab, pw = tbw[0] + (tbw[1] - tbw[0]) * tab, pk = tf > 0.5f ? ok_press() : 0, d = 4 * pk;
@@ -635,7 +632,7 @@ static void sub_line(const char *s, float y, float a) { /* the app's own subtitl
 static void film(int i) { backdrop(i, 0); }
 static void chip_tr(const char *s, const char *icon, float a, float spin) { /* a notice chip at the player's top right */
   if (a <= 0.004f) return; float w = text_width(s, 26, 700, 0) + 92, h = 60, x = SB_W - 64 - w, y = 120; gfx_opacity_push(a); gfx_offset_push(0, -12 * (1 - a));
-  lglass_shell(x, y, w, h, h / 2, RGBA(10, 12, 22, 170), 1);
+  lglass_shell(x, y, w, h, h / 2, RGBA(0x0e, 0x0c, 0x0b, 170), 1);
   if (spin >= 0) { for (int k = 0; k < 10; k++) { float an = spin * 6.2832f + k * 0.55f; gfx_circle(x + 36 + cosf(an) * 11, y + h / 2 + sinf(an) * 11, 1.5f + 0.15f * k, col_alpha(ACC2, 0.2f + 0.08f * k)); } }
   else icon_draw(icon, x + 22, y + h / 2 - 14, 28, ACC2);
   text_draw(s, x + 64, y + h / 2 - text_line_height(26) / 2.0f, 26, 700, WHITE_A(245), 0, 0, ALIGN_LEFT); gfx_offset_pop(); gfx_opacity_pop();
@@ -658,7 +655,7 @@ static void sc_subs(int st, float t) {
   if (st == 2) { float L = 7.0f; t = fmodf(t, L); film(4);
     /* the speech and the subtitle's lines as two tracks: the lines run early, then slide onto the speech */
     float fix = eo(2.6f, 3.6f, t), off = 120 * (1 - fix);
-    float bx = 260, by = 640, bw = SB_W - 520; gfx_rrect(bx - 30, by - 50, bw + 60, 270, 28, RGBA(14, 12, 22, 210)); gfx_ring(bx - 30, by - 50, bw + 60, 270, 28, 1, WHITE_A(36));
+    float bx = 260, by = 640, bw = SB_W - 520; gfx_rrect(bx - 30, by - 50, bw + 60, 270, 28, RGBA(0x0f, 0x0d, 0x0c, 210)); gfx_ring(bx - 30, by - 50, bw + 60, 270, 28, 1, WHITE_A(36));
     text_draw(T("Speech"), bx, by - 28, 24, 700, WHITE_A(180), 1.2f, 0, ALIGN_LEFT); text_draw(T("Subtitles"), bx, by + 84, 24, 700, WHITE_A(180), 1.2f, 0, ALIGN_LEFT);
     static const float SEG[5][2] = { { 0.05f, 0.16f }, { 0.22f, 0.37f }, { 0.44f, 0.52f }, { 0.6f, 0.78f }, { 0.84f, 0.95f } };
     for (int i = 0; i < 5; i++) { float a = bx + SEG[i][0] * bw, w = (SEG[i][1] - SEG[i][0]) * bw;
@@ -678,8 +675,8 @@ static void sc_subs(int st, float t) {
     outlined(T("Open since 1904"), sx, 346, 40, 600, WHITE_A(250), RGB(0x3a, 0x12, 0x5c), 3, 1, ALIGN_CENTER); gfx_opacity_pop();
     float na = vis(t, 1.4f, 7.6f, 0.3f); if (na > 0) { gfx_opacity_push(na); outlined(T("The town\xe2\x80\x99s name means \xe2\x80\x9cquiet harbour\xe2\x80\x9d"), SB_W / 2, 84, 36, 600, RGB(0xc8, 0xe6, 0xff), RGB(0x06, 0x1a, 0x30), 3, 0, ALIGN_CENTER); gfx_opacity_pop(); }
     const char *k = T("Sing it with me tonight"); float kw = text_width(k, 60, 800, 0), kx = SB_W / 2 - kw / 2, ky = SB_H - 200, p = cl01((t - 2.0f) / 3.6f), ka = vis(t, 1.6f, 7.6f, 0.3f);
-    gfx_opacity_push(ka); outlined(k, kx, ky, 60, 800, WHITE_A(250), RGB(0x10, 0x0c, 0x22), 4, 0, ALIGN_LEFT);
-    gfx_clip_push(kx - 10, ky - 20, kw * p + 10, 120); outlined(k, kx, ky, 60, 800, RGB(0xff, 0x6b, 0xc8), RGB(0x10, 0x0c, 0x22), 4, 0, ALIGN_LEFT); gfx_clip_pop();
+    gfx_opacity_push(ka); outlined(k, kx, ky, 60, 800, WHITE_A(250), RGB(0x12, 0x0f, 0x0e), 4, 0, ALIGN_LEFT);
+    gfx_clip_push(kx - 10, ky - 20, kw * p + 10, 120); outlined(k, kx, ky, 60, 800, RGB(0xff, 0x6b, 0xc8), RGB(0x12, 0x0f, 0x0e), 4, 0, ALIGN_LEFT); gfx_clip_pop();
     if (p > 0 && p < 1) glow(kx + kw * p, ky + 30, 200, 160, RGB(0xff, 0x6b, 0xc8), 0.5f);
     gfx_opacity_pop();
     chip_tr(T("Styled subtitles"), "g_type", vis(t, 0.2f, 7.6f, 0.3f), -1);
@@ -701,7 +698,7 @@ static void sc_torrents(int st, float t) {
   if (st == 0) { /* the film is big, the part in memory small and moving along it */
     float L = 7.0f; t = fmodf(t, L); film(4); osd(1, NULL, T1("{n} peers", "n", "48"), 0);
     float cx = SB_W / 2, y = 330, w = 1300, x = cx - w / 2, a = eo(0.2f, 0.8f, t);
-    gfx_opacity_push(a); gfx_rrect(x - 40, y - 80, w + 80, 230, 30, RGBA(16, 14, 24, 228)); gfx_ring(x - 40, y - 80, w + 80, 230, 30, 1, WHITE_A(36));
+    gfx_opacity_push(a); gfx_rrect(x - 40, y - 80, w + 80, 230, 30, RGBA(0x12, 0x0f, 0x0e, 228)); gfx_ring(x - 40, y - 80, w + 80, 230, 30, 1, WHITE_A(36));
     text_draw("22.7 GB", x, y - 54, 30, 700, WHITE_A(200), 0, 0, ALIGN_LEFT);
     for (int i = 0; i < 60; i++) gfx_rrect(x + i * (w / 60), y, w / 60 - 4, 50, 5, WHITE_A(28));
     float p = 0.12f + 0.7f * cl01((t - 1.0f) / 5.5f), ww = w * 0.06f; lglass_accent(x + w * p, y - 6, ww, 62, 10, 1);
@@ -723,8 +720,8 @@ static void sc_torrents(int st, float t) {
       code, the page opens, and the word typed there lands in the search box -- */
 static void phone_card(float x, float y, int st, float t) {
   float pw = 400, ph = 720, sx = x + 18, sy = y + 18, sw = pw - 36, sh = ph - 36;
-  gfx_shadow(x, y + 30, pw, ph, 56, 70, BLACK_A(170)); gfx_rrect(x, y, pw, ph, 56, RGBA(30, 27, 40, 250)); gfx_rrect_v(x, y, pw, ph, 56, WHITE_A(22), WHITE_A(0)); gfx_ring(x, y, pw, ph, 56, 1.5f, WHITE_A(46));
-  gfx_rrect(sx, sy, sw, sh, 40, RGB(0x10, 0x0e, 0x16)); gfx_rrect(x + pw / 2 - 40, y + 30, 80, 10, 5, WHITE_A(40));
+  gfx_shadow(x, y + 30, pw, ph, 56, 70, BLACK_A(170)); gfx_rrect(x, y, pw, ph, 56, RGBA(0x21, 0x1d, 0x1a, 250)); gfx_rrect_v(x, y, pw, ph, 56, WHITE_A(22), WHITE_A(0)); gfx_ring(x, y, pw, ph, 56, 1.5f, WHITE_A(46));
+  gfx_rrect(sx, sy, sw, sh, 40, RGB(0x11, 0x0f, 0x0d)); gfx_rrect(x + pw / 2 - 40, y + 30, 80, 10, 5, WHITE_A(40));
   if (st < 2) { /* the camera: the code in its frame, found, then the page to open */
     float cs = 230, cx = sx + sw / 2 - cs / 2, cy = sy + 150, found = eo(1.0f, 1.4f, t), fr = 1.15f - 0.15f * found;
     qr_draw(qrUrl, cx, cy, cs, 14, 12);
@@ -776,10 +773,10 @@ static void key_still(void) {
   gfx_rect(0, 0, SB_W, SB_H, col_alpha(PAGE, 0.8f)); porbs(0, 1);
 }
 static void key_added(int on) { if (!on) return; const char *s = T("Added"); float w = text_width(s, 26, 700, 0) + 84, x = SB_W - 96 - w, y = 72;
-  gfx_rrect(x, y, w, 60, 30, RGBA(16, 14, 22, 212)); gfx_ring(x, y, w, 60, 30, 1, WHITE_A(46)); gfx_circle(x + 30, y + 30, 19, ACC); icon_draw("check", x + 17, y + 17, 26, WHITE_A(255)); text_draw(s, x + 60, y + 30 - text_line_height(26) / 2.0f, 26, 600, WHITE_A(245), 0, 0, ALIGN_LEFT); }
+  gfx_rrect(x, y, w, 60, 30, RGBA(0x11, 0x0f, 0x0d, 212)); gfx_ring(x, y, w, 60, 30, 1, WHITE_A(46)); gfx_circle(x + 30, y + 30, 19, ACC); icon_draw("check", x + 17, y + 17, 26, WHITE_A(255)); text_draw(s, x + 60, y + 30 - text_line_height(26) / 2.0f, 26, 600, WHITE_A(245), 0, 0, ALIGN_LEFT); }
 static void key_card(float x, float y, float w, float h, const char *tag, const char *ti, const char *ds, int lit) { /* the title's card as Settings shows it */
   float pw = 200, ph = 300, px = x + 32, tx = px + pw + 36, tw = w - pw - 100;
-  gfx_shadow(x, y + 20, w, h, 28, 50, BLACK_A(120)); gfx_rrect(x, y, w, h, 28, lit ? RGBA(16, 14, 24, 220) : RGBA(16, 14, 24, 180)); gfx_ring(x, y, w, h, 28, lit ? 3 : 1.5f, lit ? col_alpha(ACC, 0.85f) : WHITE_A(36));
+  gfx_shadow(x, y + 20, w, h, 28, 50, BLACK_A(120)); gfx_rrect(x, y, w, h, 28, lit ? RGBA(0x12, 0x0f, 0x0e, 220) : RGBA(0x12, 0x0f, 0x0e, 180)); gfx_ring(x, y, w, h, 28, lit ? 3 : 1.5f, lit ? col_alpha(ACC, 0.85f) : WHITE_A(36));
   GLuint pt = img_get_shaped(demo_art("demo3.poster.webp"), (int)pw, (int)ph, 16, 0); if (!ph_picture(pt, px, y + (h - ph) / 2, pw, ph, 16, WHITE_A(lit ? 255 : 150))) ph_box(px, y + (h - ph) / 2, pw, ph, 16);
   float ty = y + 40; text_draw(tag, tx, ty, 24, 700, lit ? ACC3 : WHITE_A(150), 1.0f, tw, ALIGN_LEFT); ty += text_line_height(24) + 14;
   int tn = text_draw_wrapped(ti, tx, ty, tw, 2, 44, 800, WHITE_A(lit ? 255 : 190), -0.6f, ALIGN_LEFT, 52); ty += tn * 52 + 6;
@@ -830,7 +827,7 @@ static void logs_howto(float t) {
 /* the codes to support it and to star it: the support card as the app shows it (supportcard.c, drawn by itself), larger
    (the code read from a sofa); OK turns it over */
 static void tip_switch(float t) {
-  gfx_rrect_v(0, 0, SB_W, SB_H, 0, RGB(0x19, 0x15, 0x26), RGB(0x0b, 0x0a, 0x10)); porbs(0, 1);
+  gfx_rrect_v(0, 0, SB_W, SB_H, 0, RGB(0x1b, 0x18, 0x15), RGB(0x0c, 0x0b, 0x0a)); porbs(0, 1);
   float k = 1.16f, e = eo(0, 0.6f, t); gfx_scale_push(k, k, SB_W / 2, SB_H / 2); gfx_opacity_push(e); supportcard_picture(W.tipK.v, t); gfx_opacity_pop(); gfx_scale_pop();
 }
 static void sc_thanks(int st, float t) { if (st == 0) logs_howto(t); else tip_switch(t); }
@@ -851,7 +848,7 @@ static void sc_news(float t) {
 static int custOn; /* (a page drew them: they are let go when none does) */
 static void custom_preview(int home, float x, float y, float w, float h) { custOn = 2;
   int ok = home ? homeedit_demo_draw(x, y, w, h, 18, 1) : 0; if (!ok) ok = pstudio_demo_draw(x, y, w, h, 18, 1);
-  if (!ok) { gfx_rrect(x, y, w, h, 18, RGBA(28, 26, 36, 255)); icon_draw(home ? "pf_edit" : "ps_picture", x + w / 2 - 36, y + h / 2 - 36, 72, WHITE_A(120)); } gfx_ring(x, y, w, h, 18, 1.5f, WHITE_A(36)); }
+  if (!ok) { gfx_rrect(x, y, w, h, 18, RGBA(0x1f, 0x1b, 0x18, 255)); icon_draw(home ? "pf_edit" : "ps_picture", x + w / 2 - 36, y + h / 2 - 36, 72, WHITE_A(120)); } gfx_ring(x, y, w, h, 18, 1.5f, WHITE_A(36)); }
 static void sc_custom(int st, float t) {
   if (st == 2) { settings_page(1, -1, 0, 2); topbar(-1, -1, 1, 0, 0); press(K_RED, T("Settings"), vis(t, 0.3f, 1.6f, 0.2f), (t - 0.6f) / 0.35f, 1300, PRESS_Y); return; }
   gfx_rect(0, 0, SB_W, SB_H, PAGE); custom_preview(st == 0, 0, 0, SB_W, SB_H); }
@@ -936,7 +933,7 @@ static void picture(int slot, int i, int st, float t) {
   if (!picOk || i < 0 || i >= W.n) return;
   evSlot = slot; evPrev[slot] = evNow[slot]; evNow[slot] = t; if (evNow[slot] < evPrev[slot] || evNow[slot] - evPrev[slot] > 0.5f) evPrev[slot] = evNow[slot]; /* (a new point: nothing crossed) */
   if (orbTOk < 0) orbTOk = gfx_target_create(&orbT[0], 384, 216) && gfx_target_create(&orbT[1], 384, 216);
-  if (orbTOk > 0) { gfx_target_begin(&orbT[slot], PAGE | 0xff000000u); gfx_rrect_v(0, 0, SB_W, SB_H, 0, RGB(0x19, 0x15, 0x26), RGB(0x0b, 0x0a, 0x10)); orbs_draw(&orbs[slot], 1); gfx_target_end(); sgOrb = orbT[slot].tex; } else sgOrb = 0;
+  if (orbTOk > 0) { gfx_target_begin(&orbT[slot], PAGE | 0xff000000u); gfx_rrect_v(0, 0, SB_W, SB_H, 0, RGB(0x1b, 0x18, 0x15), RGB(0x0c, 0x0b, 0x0a)); orbs_draw(&orbs[slot], 1); gfx_target_end(); sgOrb = orbT[slot].tex; } else sgOrb = 0;
   gfx_target_begin(&pic[slot], PAGE | 0xff000000u);
   { int m = i18n_rtl() && !gfx_mirrored(); if (m) { app_rtl_hold(1); gfx_mirror_push(SB_W / 2); } /* right to left: the app's pages are mirrored, so their pictures are too */
     sgT = sgT2 = 0; sgShade = sgPage = sgMix = sgDim = 0; camOn = 0; wPress = pressK[slot]; wKey = keyK[slot]; pressNow = 0; keyNow = 0; scene(W.p[i].pv, st, t); pressK[slot] = pressNow; keyK[slot] = keyNow; if (camOn) { gfx_scale_pop(); gfx_offset_pop(); camOn = 0; } if (m) { gfx_mirror_pop(); app_rtl_hold(0); } }

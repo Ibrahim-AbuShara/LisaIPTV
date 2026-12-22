@@ -35,7 +35,7 @@ void orbs_draw(const Orbs *o, float a) { orbs_draw_col(o, a, 0, 0); }
 void orbs_draw_col(const Orbs *o, float a, uint32_t c0, uint32_t c1) {
   if (a <= 0.001f) return;
   for (int i = 0; i < 2; i++) { float w = o->p[i][2], h = w * ASPECT;
-    uint32_t c = c0 ? (i == 0 ? c0 : c1) | 0xff000000u : i == 0 ? col_mix(ACC | 0xff000000u, 0xffffffffu, 0.12f) : ACC | 0xff000000u; /* the top one a touch lighter */
+    uint32_t c = c0 ? (i == 0 ? c0 : c1) | 0xff000000u : i == 0 ? col_mix(ACC | 0xff000000u, 0xffffffffu, 0.12f)               : (ACC & 0xffffffu) == 0xc98f78u ? 0xff8a9460u : ACC | 0xff000000u; /* (the app's own colour goes with sage, the cat's eyes) */ /* the top one a touch lighter */
     if (o->tint[i] > 0.01f) c = col_mix(c, o->tintC[i] | 0xff000000u, 0.45f * o->tint[i]);
     gfx_alpha_tex_rot(gfx_radial_tex(), o->p[i][0] - w / 2, o->p[i][1] - h / 2, w, h, o->p[i][3], col_alpha(c, OP[i] * (1 + 0.35f * o->tint[i]) * a), 0, 0, 1, 1); }
 }

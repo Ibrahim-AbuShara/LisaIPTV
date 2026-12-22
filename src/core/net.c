@@ -1,5 +1,6 @@
 #include "platform/plat.h"
 #include "core/net.h"
+#include "core/iptv.h"
 #include "core/update.h"
 #include "cJSON.h"
 #include <stdio.h>
@@ -178,6 +179,7 @@ static CURL *thread_handle(int *keep) {
   f_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L); f_easy_setopt(c, CURLOPT_DNS_CACHE_TIMEOUT, 300L); f_easy_setopt(c, CURLOPT_MAXCONNECTS, 6L); if (shareH) f_easy_setopt(c, CURLOPT_SHARE, shareH); return c; }
 static void thread_handle_done(CURL *c, int keep) { if (!keep) { f_easy_cleanup(c); return; } f_easy_setopt(c, CURLOPT_HTTPHEADER, (struct curl_slist *)NULL); f_easy_setopt(c, CURLOPT_RESOLVE, (struct curl_slist *)NULL); f_easy_setopt(c, CURLOPT_POSTFIELDS, (char *)NULL); } /* (the lists and the body it pointed at go with the request) */
 static void perform(Req *r) {
+  if (!strncmp(r->url, IPTV_SCHEME, 7)) { char *b = iptv_answer(r->url, r->post, &r->len, &r->status); r->body = (unsigned char *)b; if (!b) r->len = 0; return; } /* the IPTV account: answered in the app (core/iptv.c) */
   int keep; CURL *c = thread_handle(&keep); if (!c) { r->status = 0; return; }
   struct curl_slist *hs = NULL;
   f_easy_setopt(c, CURLOPT_URL, r->url); f_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data); f_easy_setopt(c, CURLOPT_WRITEDATA, r); struct curl_slist *pin = ts_pin(c, r->url);
@@ -285,7 +287,7 @@ int net_init(const char *ca) {
   return 1;
 }
 static void push_req(Req *r) { /* under mu */
-  if (r->timeoutMs > 20000) { if (slowTail) slowTail->next = r; else slowQ = r; slowTail = r; pthread_cond_signal(&slowCv); }
+  if (r->timeoutMs > 20000 || (!strncmp(r->url, IPTV_SCHEME, 7) && strstr(r->url, "/catalog/"))) { /* (a provider's whole list can take a while: never in front of a title's page) */ if (slowTail) slowTail->next = r; else slowQ = r; slowTail = r; pthread_cond_signal(&slowCv); }
   else { if (queueTail) queueTail->next = r; else queue = r; queueTail = r; pthread_cond_signal(&cv); }
 }
 /* one that is waited on as the user types (search suggestions): ahead of everything queued */
@@ -407,7 +409,7 @@ int net_post_sync(const char *url, const char *const *headers, const void *body,
 typedef struct { NetSink sink; void *ud; int stopped; } StreamCtx;
 static size_t stream_data(char *p, size_t s, size_t n, void *ud) { StreamCtx *x = ud; if (!x->sink((const unsigned char *)p, s * n, x->ud)) { x->stopped = 1; return 0; } return s * n; }
 static int stream_poll(void *ud, curl_off_t a, curl_off_t b, curl_off_t c, curl_off_t d) { (void)a; (void)b; (void)c; (void)d; StreamCtx *x = ud; if (!x->sink(NULL, 0, x->ud)) { x->stopped = 1; return 1; } return 0; } /* a stalled transfer can still be stopped */
-int net_stream_sync(const char *url, int timeoutMs, NetSink sink, void *ud) {
+static int stream_sync(const char *url, int timeoutMs, NetSink sink, void *ud, int packed) {
   if (!f_easy_init && !resolve()) return 0;
   CURL *c = f_easy_init(); if (!c) return 0;
   StreamCtx x = { sink, ud, 0 };
@@ -415,12 +417,15 @@ int net_stream_sync(const char *url, int timeoutMs, NetSink sink, void *ud) {
   f_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, stream_poll); f_easy_setopt(c, CURLOPT_XFERINFODATA, &x); f_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
   f_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); f_easy_setopt(c, CURLOPT_MAXREDIRS, 8L); f_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
   f_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 8000L); f_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeoutMs);
-  f_easy_setopt(c, CURLOPT_USERAGENT, ua()); /* no Accept-Encoding: the bytes counted are the bytes that crossed the line */
+  f_easy_setopt(c, CURLOPT_USERAGENT, ua()); if (packed) f_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, ""); /* else no Accept-Encoding: the bytes counted are the bytes that crossed the line */
   if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath);
   CURLcode rc = f_easy_perform(c); long code = 0; f_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code); f_easy_cleanup(c); if (pin) f_slist_free_all(pin); log_fail(rc, url);
   if (x.stopped) return -1;
   return rc == CURLE_OK ? (int)code : 0;
 }
+
+int net_stream_sync(const char *url, int timeoutMs, NetSink sink, void *ud) { return stream_sync(url, timeoutMs, sink, ud, 0); }
+int net_stream_sync_z(const char *url, int timeoutMs, NetSink sink, void *ud) { return stream_sync(url, timeoutMs, sink, ud, 1); }
 
 /* ---- a GET passed through as it arrives, with the caller's headers (the stream proxy: worker threads only) ---------- */
 typedef struct { NetHdrSink hs; NetSink sink; void *ud; int stopped; } PipeCtx;

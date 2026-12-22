@@ -1,80 +1,99 @@
-![Stremio Origin](docs/header-rounded.png)
+<p align="center"><img src="assets/icon.png" width="160" alt="LisaIPTV"></p>
 
-<p align="center">
-  <img src="docs/logo-pill.png" width="200" alt="Stremio Origin" align="middle">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/platform-lg.svg" height="72" alt="LG" align="middle">
-</p>
+<h1 align="center">LisaIPTV for LG webOS</h1>
 
-<h1 align="center">Stremio Origin for LG webOS</h1>
+<p align="center">A native IPTV app for LG TVs. Sign in with your own IPTV account and watch its channels, films and series.</p>
 
-<p align="center">A native app for Stremio addons, written in C.</p>
+<p align="center"><img src="docs/iptv/home.png" width="720" alt="Home (test data)"></p>
 
-<p align="center"><em>Stremio™ is a trademark of its owner. Stremio Origin is independent and unofficial, and is not affiliated with, endorsed by or sponsored by Stremio. LG is a trademark of its owner; its logo only shows which platform this is for.</em></p>
+LisaIPTV ships with no channels and no content: you need your own IPTV subscription, from a provider that gives you a
+**server address, username and password** (an "Xtream Codes" account).
 
-<p align="center">You bring your own Stremio account and your own addons. The app ships empty and plays only the stream links your addons return.</p>
+> **Status:** it builds, and it was tested in a desktop preview. It has not been confirmed on a real LG TV yet.
 
-## Features
-- Seek previews: a picture of the film on the seek bar, for debrid and direct links
-- Trakt: link with a code, scrobbling, rows on Home, watched marks and Continue Watching from Trakt
-- Home, Discover, Library and Search, with the addons from your Stremio account
-- Profiles: up to five people per account, with faces and an optional lock. They follow your Stremio account, and addons can be on or off per profile
-- Home Studio: three Home layouts (Classic, Cinema, Unfold), Arrange rows, trailers in the poster, and Play from Home
-- Player Studio: try the player's settings on a playing sample
-- Taste: Love, Like or Not for me, and a For you shelf with mood pills on Discover
-- Film collections in order, in the Library too, and the next film after the credits
-- Live TV and sports from your addons, with All channels, Favorites, Recent and a preview as you browse
-- The best stream picked in one press, and a sources tray with a tab for each addon
-- Styled subtitles as the film made them, with fonts (Arabic too), size, colour, position, brightness and sync
-- Forced-only subtitles; each show remembers its subtitles and audio, original language by default
-- Subtitle sizes up to 300%, a format tag on every track (ASS, PGS, VobSub), and picture subtitles (PGS, VobSub, DVB) drawn by the app
-- Speed from 0.5x to 2x; if a stream is refused, the next best one starts by itself
-- Play a link or magnet from Search, or send one from the phone page; a Torrent server setting for a Stremio service on another computer
-- Real country flags, and a short guide for people who update
-- Chapters, skip intro and recap, and a next-episode card in two sizes
-- Auto-play next episode, and a trailer behind Home
-- Spoilers blurred for episodes you haven't watched, and upcoming episodes on Home
-- A viewer notice as a film starts: an age and its reasons, from IMDb's Parents Guide
-- A row for every catalog, with artwork, logos, trailers, people, reviews and ratings
-- Titles and descriptions in your language
-- Library, watched state and Continue Watching synced with your Stremio account
-- Accent colour, a 12 or 24 hour clock and interface sounds
-- Dolby Vision on TVs that support it
-- DTS sound converted on the TV
-- Torrents, with an optional USB drive
-- Picture size: original, fill or zoom
-- The app's own screen saver
-- The pointer hides when idle, and OK presses what you point at
-- 28 languages, Arabic included (right to left); updates and Share logs from the app
+## Install on your LG TV
 
-## Install
-LG TVs on webOS 3 or later (ARM). With the Homebrew Channel, search for Stremio Origin. If it doesn't show up, add the repository `https://stremio-origin.github.io/webos/apps.json`. Or install the `.ipk` from [Releases](https://github.com/stremio-origin/webos/releases) with the TV in Developer Mode.
+**You need**
+- an LG TV with webOS 3 or later
+- a computer on the same network as the TV
+- the file `tv.lisaiptv.app_1.0.0_arm.ipk` from this repository's [Releases](../../releases) page
 
-## Compatibility
-Developed and tested on webOS 4.4, and reported working by users on webOS 3 to 26. [More](docs/compatibility.md).
+### 1. Turn on Developer Mode on the TV
+1. Make a free LG developer account on the [webOS TV developer site](https://webostv.developer.lge.com/).
+2. On the TV, open the **LG Content Store**, search for **Developer Mode** and install it.
+3. Open **Developer Mode** and sign in with that account.
+4. Turn **Dev Mode Status** on. The TV restarts.
+5. Open **Developer Mode** again and turn **Key Server** on. Note the TV's **IP address** and **passphrase**, and leave this screen open.
+
+### 2. Install the app from the computer
+**The easy way, with a window**
+1. Install [Device Manager for webOS](https://github.com/webosbrew/dev-manager-desktop/releases) on the computer and open it.
+2. Choose **Add Device** and type the TV's IP address and passphrase.
+3. Open the TV's **Apps** page, choose **Install**, and pick the `.ipk` file.
+
+**Or with commands** ([Node.js](https://nodejs.org/) needed)
+```
+npm install -g @webos-tools/cli
+ares-setup-device
+```
+Choose **add**: a name (`tv`), the TV's IP address, port `9922`, user `prisoner`. Then:
+```
+ares-novacom --device tv --getkey
+ares-install --device tv tv.lisaiptv.app_1.0.0_arm.ipk
+ares-launch --device tv tv.lisaiptv.app
+```
+`--getkey` asks for the passphrase shown on the TV (capital letters matter).
+
+### 3. Sign in
+Open **LisaIPTV** on the TV and type your server (for example `http://server.com:8080`), username and password. Or scan the
+code on the screen with a phone on the same Wi-Fi and type them there. A playlist link such as
+`http://server.com/get.php?username=...&password=...` pasted as the server fills in all three.
+
+### Good to know
+- **Developer Mode runs out.** When it does, the TV removes apps installed this way. Open the Developer Mode app now and then and press **Extend**.
+- **Updating:** install the newer `.ipk` over the old one. The app does not update itself.
+- **Removing:** like any other app, or `ares-install --device tv --remove tv.lisaiptv.app`.
+
+### If something goes wrong
+| Problem | Try |
+|---|---|
+| The computer cannot find the TV | Same network for both, Key Server on, and the IP address as the TV shows it now |
+| The passphrase is refused | Turn Key Server off and on, and type it again exactly |
+| "Wrong username or password" | Check the three fields with your provider; the port (`:8080`) belongs to the server |
+| A channel does not start | Stop the account on other devices: many accounts allow one connection |
+| A plain `.m3u` link does not work | Only Xtream Codes accounts work, not a playlist file alone |
+
+## What it does
+- Live channels, films and series, by your provider's own categories, with search, favourites, a library and continue watching
+- Up to five profiles, subtitles and audio choice, playback speed, next episode, a screen saver
+- **Sharper pictures:** posters, backdrops and title logos in high resolution where the title can be found; channel logos and titles that are not found keep the provider's picture
+- 28 languages, Arabic included; a few of the new texts are in English only
 
 ## Privacy
-- Sign-in goes directly to Stremio. Your account stays on the TV.
-- A short, scrubbed device report goes out once a day, and crash reports when the app crashes, so problems can be fixed per device. One switch turns them off: Settings > About. Never titles, links or accounts. [More](https://stremioorigin.com/privacy/)
-- Share logs are sent only when you press Share logs.
+- Your login goes to your IPTV provider only. It is kept **unencrypted** in the app's folder on the TV, and most providers use plain `http`, so do not reuse a password from somewhere else.
+- Film and series **titles** are sent to Cinemeta, Metahub and TMDB to find pictures. **Settings > Channels and titles > Sharper pictures** turns that off. Some extras (skip times, trailers, subtitles, ratings) ask other public services about a title.
+- This build sends no device or crash reports.
 
-## Trakt
-Trakt is optional. You link it with a code and the sign-in stays on the TV. While it is linked, what you watch is added to your Trakt history. The app also reads your Trakt name and stats, history, watchlist, recommendations, watched marks and paused positions, only to show them in the app. Unlink any time: Settings > Trakt > Disconnect Trakt.
+## Limits
+- With an account limited to one connection there are no seek previews, and embedded subtitles are the ones the TV itself finds.
+- Menus are drawn at 1080p on the TV. Video plays at the resolution the provider sends.
 
-Stremio Origin uses Trakt but is not endorsed or certified by Trakt.
+## Build it yourself
+With [Docker](https://www.docker.com/):
+```
+docker build -t origin-iptv-build - < tools/docker/Dockerfile
+tools/docker/run.sh tools/package.sh          # makes dist/tv.lisaiptv.app_1.0.0_arm.ipk
+tools/docker/run.sh tests/iptv/run.sh         # tests the IPTV code against a stand-in provider
+```
+To try it in a window on Windows 11 (Docker Desktop, WSL 2), run `powershell -ExecutionPolicy Bypass -File .\try.ps1` after the first
+line above. Its keys are listed at the top of that file.
 
-## Support
-- <img src="docs/heart.svg" height="18" align="top"> Support the project / Request a feature: [Ko-fi](https://ko-fi.com/simussu) <img src="docs/heart.svg" height="18" align="top">
-- <img src="docs/discord.svg" height="18" align="top"> [Discord](https://discord.gg/SJEtyV3kW6)
-- Report bugs/issues: [stremio-origin/webos/issues](https://github.com/stremio-origin/webos/issues)
+The IPTV code is `src/core/iptv.c`, the artwork search `src/core/art.c`.
 
-## Credits
-- Interface sounds: [Interface Sounds](https://kenney.nl/assets/interface-sounds) by Kenney (CC0).
-- The glass look: [liquid-glass-react](https://github.com/rdev/liquid-glass-react) by rdev; the app ships a modified version.
-- Torrents: [Nuvio Engine](https://github.com/NuvioMedia/nuvio-engine) (GPL-3.0); the app ships a modified version.
-- Country flags: [Twemoji](https://github.com/jdecked/twemoji) by Twitter, Inc. and other contributors (CC-BY 4.0).
+## Credits and licence
+LisaIPTV is an unofficial, modified version (December 2026) of [Stremio Origin for webOS](https://github.com/stremio-origin/webos). Its interface,
+animations, sounds and most of its code are that project's work; the sign-in, the IPTV source, the artwork search, the name,
+the icon and the colours are new. It is not made, supported or endorsed by Stremio Origin, Stremio or LG. The original
+README, with its full credits, is in [docs/ORIGINAL-README.md](docs/ORIGINAL-README.md).
 
-## Licence
-GPL-3.0, see [LICENSE](LICENSE). Third-party components and their licences: [third_party/licenses/README.txt](third_party/licenses/README.txt).
-
-Provided as is, for personal use on devices you own.
+Licensed under [GPL-3.0](LICENSE), as the original. Other components: [third_party/licenses/README.txt](third_party/licenses/README.txt).

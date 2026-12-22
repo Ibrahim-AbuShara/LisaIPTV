@@ -150,9 +150,9 @@ float nudge_y(const Nudge *n) { return n->dy * nudge_k(n); }
 
 /* ---- accent ---- */
 uint32_t ACC, ACC2, ACC3, ACC_D, ACC_FG;
-const char *ACCENT_KEYS[18] = { "purple", "violet", "fuchsia", "pink", "rose", "red", "orange", "amber", "gold", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "graphite" };
+const char *ACCENT_KEYS[18] = { "lisa", "violet", "fuchsia", "pink", "rose", "red", "orange", "amber", "gold", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "graphite" };
 static const uint32_t ACCENTS[18][4] = {
-  { 0x8c5cff, 0xb794ff, 0xc9b8ff, 0x5b34e6 },
+  { 0xc98f78, 0xe9bfa9, 0xfbe3d2, 0x7a443c },
   { 0xa855f7, 0xd8b4fe, 0xe9d5ff, 0x7e22ce },
   { 0xd946ef, 0xf0abfc, 0xf5d0fe, 0xa21caf },
   { 0xec4899, 0xf9a8d4, 0xfbcfe8, 0xbe185d },
@@ -169,7 +169,7 @@ static const uint32_t ACCENTS[18][4] = {
   { 0x0ea5e9, 0x7dd3fc, 0xbae6fd, 0x0369a1 },
   { 0x3b82f6, 0x93b4ff, 0xc4d6ff, 0x1d4ed8 },
   { 0x6366f1, 0xa5b4fc, 0xc7d2fe, 0x4338ca },
-  { 0x9aa3b5, 0xd3d8e2, 0xeef0f4, 0x525a6c } }; /* (round the wheel, then graphite: a cool glassy grey; purple, the first, is the dynamic modes' default) */
+  { 0x9aa3b5, 0xd3d8e2, 0xeef0f4, 0x525a6c } }; /* (round the wheel, then graphite: a cool glassy grey; Lisa's dusty rose, the first, is the app's own and the dynamic modes' default) */
 #define ACC_DEFAULT ACCENTS[0]
 const uint32_t *settings_accent_rgb(int i) { return ACCENTS[i < 0 ? 0 : i > 17 ? 17 : i]; }
 static const uint32_t TINT_GREY[4] = { 0x9aa6bd, 0xc1c9d8, 0xe1e5ee, 0x5d6880 };
@@ -180,7 +180,7 @@ static float lum_of(uint32_t c) {
   for (int i = 0; i < 3; i++) v[i] = v[i] <= 0.03928f ? v[i] / 12.92f : powf((v[i] + 0.055f) / 1.055f, 2.4f);
   return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
 }
-static uint32_t fg_on(uint32_t a, uint32_t b) { float L = (lum_of(a) + lum_of(b)) / 2; return (1.05f / (L + 0.05f)) >= ((L + 0.05f) / 0.05f) ? 0xffffffffu : 0xff14111cu; }
+static uint32_t fg_on(uint32_t a, uint32_t b) { float L = (lum_of(a) + lum_of(b)) / 2; return (1.05f / (L + 0.05f)) >= ((L + 0.05f) / 0.05f) ? 0xffffffffu : 0xff161311u; }
 static void set_accent(const uint32_t c[4]) {
   uint32_t to[5] = { 0xff000000u | c[0], 0xff000000u | c[1], 0xff000000u | c[2], 0xff000000u | c[3], fg_on(c[0], c[1]) };
   if (accSet && to[0] == accTo[0]) return;
@@ -193,7 +193,7 @@ static void accent_tick(float dt) {
   ACC = col_mix(accFrom[0], accTo[0], k); ACC2 = col_mix(accFrom[1], accTo[1], k); ACC3 = col_mix(accFrom[2], accTo[2], k); ACC_D = col_mix(accFrom[3], accTo[3], k); ACC_FG = col_mix(accFrom[4], accTo[4], k);
 }
 uint32_t acc_a(float a) { return col_alpha(ACC, a); }
-static const char *accent_mode(void) { const char *a = store_get("accent", "logo"); if (!strcmp(a, "duo")) a = "adaptive"; return a; }
+static const char *accent_mode(void) { const char *a = store_get("accent", "lisa"); if (!strcmp(a, "duo")) a = "adaptive"; return a; }
 int accent_dynamic(void) { const char *a = accent_mode(); return !strcmp(a, "adaptive") || !strcmp(a, "logo"); }
 static const uint32_t *fixed_accent(void) { const char *a = accent_mode(); for (int i = 0; i < 18; i++) if (!strcmp(a, ACCENT_KEYS[i])) return ACCENTS[i]; return ACCENTS[0]; }
 /* a swatch made usable as an accent: its own hue and character, lightness/saturation brought into range */
@@ -312,7 +312,7 @@ static void toast_draw(void) {
   { extern int welcome_is_open(void), supportcard_covers(void), crashcard_covers(void); if (welcome_is_open() || supportcard_covers() || crashcard_covers()) y -= 92; } /* (with the guide or the support card up, fading in too: above their footer of hints, never on it) */
   gfx_opacity_push(a);
   gfx_shadow(x, y + 16, w, h, 18, 40, BLACK_A(115));
-  gfx_rrect(x, y, w, h, 18, RGB(0x1f, 0x1c, 0x28)); gfx_ring(x, y, w, h, 18, 1, WHITE_A(15));
+  gfx_rrect(x, y, w, h, 18, RGB(0x22, 0x1e, 0x1a)); gfx_ring(x, y, w, h, 18, 1, WHITE_A(15));
   float cx = rtl ? x + w - 28 : x + 28; /* the pen: left to right, or right to left */
   if (toastKind) { float ix = rtl ? cx + 6 - 26 : cx - 6, iy = y + h / 2 - 13;
     if (toastKind == TK_WORK) { /* a faint ring whose top quarter turns */
@@ -384,7 +384,7 @@ void app_clock_draw(float right, float y, float alpha) {
   int nd = wf && bar && topNav.active && topNav.idx == NAV_FACE; float fpx = 0, fpw = 0, fpy = 0, fph = 0;
   { float ext = wf ? CLOCK_FACE + CLOCK_IN + nameW : 0, ph = CLOCK_PH, pw = W + 2 * CLOCK_PAD + ext, px = x0 - CLOCK_PAD - (app_rtl() ? 0 : ext), py = clockLiquid ? 50 - ph / 2 : y + text_line_height(CLOCK_PX) / 2 - ph / 2; /* (the bar's: on the bar's own line, as the left pill and the tabs are) */ /* a glass pill behind it, the bar's circles' sister (with profiles, the face in it too) */
     if (nd) lg_squish(&px, &py, &pw, &ph, nudge_x(&topNav.nudge), nudge_y(&topNav.nudge));
-    if (clockLiquid) { lgSeed = 3; lg_glass(px, py, pw, ph, ph / 2, ACC, 0.85f + 0.3f * ff.v); float fl = (float)(NOW - clockFlashAt) / 0.4f; if (fl >= 0 && fl < 1) { float a = 1 - fl; a *= a; gfx_rrect(px, py, pw, ph, ph / 2, WHITE_A((int)(70 * a))); gfx_ring(px, py, pw, ph, ph / 2, 2, WHITE_A((int)(200 * a))); } } /* (the studio's Clock: lit once, white) */ else { lglass_light(lg_drift_at(113.0f)); lglass_shell(px, py, pw, ph, ph / 2, RGBA(14, 14, 22, 120), 0.85f); } lglass_light(0);
+    if (clockLiquid) { lgSeed = 3; lg_glass(px, py, pw, ph, ph / 2, ACC, 0.85f + 0.3f * ff.v); float fl = (float)(NOW - clockFlashAt) / 0.4f; if (fl >= 0 && fl < 1) { float a = 1 - fl; a *= a; gfx_rrect(px, py, pw, ph, ph / 2, WHITE_A((int)(70 * a))); gfx_ring(px, py, pw, ph, ph / 2, 2, WHITE_A((int)(200 * a))); } } /* (the studio's Clock: lit once, white) */ else { lglass_light(lg_drift_at(113.0f)); lglass_shell(px, py, pw, ph, ph / 2, RGBA(0x11, 0x0f, 0x0d, 120), 0.85f); } lglass_light(0);
     if (wf && ff.v > 0.004f) { gfx_opacity_push(ff.v); gfx_rrect_v(px, py, pw, ph, ph / 2, col_alpha(ACC2 | 0xff000000u, 0.42f), col_alpha(ACC | 0xff000000u, 0.30f));
       /* a hint of the face's own colour over it, strongest beside the face and fading toward the time: the face and
          its glass read as one */
@@ -533,11 +533,11 @@ static void lg_glass(float x, float y, float w, float h, float r, uint32_t tint,
     seenF[sd] = FRAME; curUv[sd][0] = u0; curUv[sd][1] = v0; curUv[sd][2] = u1; curUv[sd][3] = v1; if (fadeK[sd] > 0) fadeK[sd] -= DT / 0.5f;
     float pull = fminf(h * 0.5f, 30) * (1 + 0.5f * pk) * (1 + 0.3f * alive + 0.45f * kk); /* (pushed harder, the lens bends more; a change: a swell) */
     float ok = fadeK[sd] > 0 ? fadeK[sd] * fadeK[sd] * (3 - 2 * fadeK[sd]) : 0;
-    if (t) { float na = oldT[sd] ? 1 : 1 - ok; if (na < 0.999f) { gfx_rrect(x, y, w, h, r, RGBA(16, 16, 24, (int)(fminf(110 * k, 200) * ok))); gfx_opacity_push(na); }
+    if (t) { float na = oldT[sd] ? 1 : 1 - ok; if (na < 0.999f) { gfx_rrect(x, y, w, h, r, RGBA(0x13, 0x11, 0x0f, (int)(fminf(110 * k, 200) * ok))); gfx_opacity_push(na); }
       gfx_liquid_spot(su, sv, spotK); gfx_liquid(t, x, y, w, h, r, pull, fminf(k, 1), u0, v0, u1, v1); if (na < 0.999f) gfx_opacity_pop(); }
-    else gfx_rrect(x, y, w, h, r, RGBA(16, 16, 24, (int)(fminf(110 * k, 200) * (oldT[sd] ? 1 - ok : 1))));
+    else gfx_rrect(x, y, w, h, r, RGBA(0x13, 0x11, 0x0f, (int)(fminf(110 * k, 200) * (oldT[sd] ? 1 - ok : 1))));
     if (ok > 0.004f && oldT[sd]) { gfx_opacity_push(ok); gfx_liquid_spot(su, sv, spotK); gfx_liquid(oldT[sd], x, y, w, h, r, pull, fminf(k, 1), oldUv[sd][0], oldUv[sd][1], oldUv[sd][2], oldUv[sd][3]); gfx_opacity_pop(); }
-    if (t || ok > 0.004f) gfx_rrect(x, y, w, h, r, RGBA(10, 10, 16, (int)(fminf(18 * k, 50)))); }
+    if (t || ok > 0.004f) gfx_rrect(x, y, w, h, r, RGBA(0x0c, 0x0a, 0x09, (int)(fminf(18 * k, 50)))); }
   gfx_rrect(x, y, w, h, r, col_alpha(tint | 0xff000000u, 0.08f * k));
   gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(28 * k, 70))), WHITE_A(0));
   gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(34 * k, 90))));
@@ -762,7 +762,7 @@ static void bg_picture(const BgLayer *l, float alpha) {
   float u0, v0, u1, v1; img_cover_uv(l->aspect, SB_W / SB_H, 1, &u0, &v0, &u1, &v1);
   gfx_image(l->tex, 0, 0, SB_W, SB_H, 0, WHITE_A((int)(255 * 0.86f * alpha + 0.5f)), u0, v0, u1, v1);
 }
-static void bg_shading(int mode, float alpha) { vig_draw(mode, RGBA(12, 11, 17, (int)(255 * alpha + .5f)), SB_H); }
+static void bg_shading(int mode, float alpha) { vig_draw(mode, RGBA(0x0e, 0x0c, 0x0a, (int)(255 * alpha + .5f)), SB_H); }
 /* a still backdrop as the pages draw theirs (a picture of a page: the guide's): the page's colour, the picture at its
    strength, the shading of a main page (detail 0) or a title page (1) */
 void bg_still(unsigned tex, float aspect, int detail) {
@@ -1150,7 +1150,7 @@ static void launch_link_tick(void) {
 void app_tick(float dt) {
   launch_link_tick();
   { static int gone; if (sb_session_gone_take()) gone = 1; /* the account's session ended elsewhere: the sign-in, with a word (never over a film: once it closes) */
-    if (gone && !player_open() && SCR != SCR_LOGIN) { gone = 0; app_overlay_close(); toast(T("Your Stremio sign-in ended on another device. Sign in again"), 4500, NULL); app_go(SCR_LOGIN, NULL, 1); } }
+    if (gone && !player_open() && SCR != SCR_LOGIN) { gone = 0; app_overlay_close(); toast(T("You were signed out. Sign in again"), 4500, NULL); app_go(SCR_LOGIN, NULL, 1); } }
   DT = dt; NOW = SDL_GetTicks() / 1000.0; FRAME++; away_tick();
   ptr_idle();
   ptr_frame();

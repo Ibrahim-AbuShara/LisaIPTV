@@ -3,7 +3,7 @@
 #include <math.h>
 #include <string.h>
 
-#define SHEET RGB(0x16, 0x14, 0x1d)
+#define SHEET RGB(0x18, 0x15, 0x13)
 /* a texture drawn over the whole of a target (layout units cover its width; its height follows its aspect) */
 static void into(GfxTarget *dst, uint32_t clear, GLuint tex, float u0, float v0, float u1, float v1, uint32_t tint) {
   gfx_target_begin(dst, clear);
@@ -52,7 +52,7 @@ void sglass_bake(SGlass *g, float x, float y, float w, float h) {
   gfx_target_begin(&g->t, SHEET);
   if (ns == 3) gfx_image(s[1].tex, 0, 0, SB_W, LH, 0, WHITE_A((int)(255 * alpha)), 0, 1, 1, 0);
   /* a dark neutral tint, the accent faint at the edges, a light sheen at the top */
-  gfx_rect(0, 0, SB_W, LH, RGBA(18, 16, 24, 112)); /* (a little lighter than before: more of the page's colour comes through the finer glass) */
+  gfx_rect(0, 0, SB_W, LH, RGBA(0x14, 0x11, 0x0f, 112)); /* (a little lighter than before: more of the page's colour comes through the finer glass) */
   /* the page's radial accent (0 in the middle, .03 at 60%, .11 at its rim beyond the corners) as four edge bands */
   float ex = SB_W * 0.3f, ey = LH * 0.3f;
   gfx_rrect_h(0, 0, ex, LH, 0, acc_a(0.05f), acc_a(0)); gfx_rrect_h(SB_W - ex, 0, ex, LH, 0, acc_a(0), acc_a(0.05f));
@@ -121,7 +121,7 @@ float lglass_stretch(float *s, float *last, float x, float dt) { float v = dt > 
    how far its colours have turned, lit a focused (accent) row */
 void lglass_switch(float x, float y, float w, float h, float k, float c, int lit) {
   float r = h / 2;
-  lglass_shell(x, y, w, h, r, lit ? WHITE_A(40) : RGBA(20, 20, 28, 120), 0.9f);
+  lglass_shell(x, y, w, h, r, lit ? WHITE_A(40) : RGBA(0x18, 0x14, 0x12, 120), 0.9f);
   if (c > 0.004f) { if (lit) { gfx_rrect(x, y, w, h, r, WHITE_A((int)(235 * c))); gfx_rrect_v(x, y, w, h, r, WHITE_A(0), BLACK_A((int)(24 * c))); } else lglass_accent(x, y, w, h, r, c); }
   float kd = h - 8, st = sinf(3.14159f * fminf(fmaxf(k, 0), 1)), kw = kd * (1 + 0.45f * st), kx = x + 4 + (w - 8 - kd) * k - (kw - kd) / 2, ky = y + 4; /* the bead, stretched mid-way */
   uint32_t kc = lit ? col_mix(WHITE_A(255), ACC | 0xff000000u, c) : WHITE_A(255);
@@ -138,11 +138,11 @@ void lglass_liquid(GLuint t, float x, float y, float w, float h, float r, float 
   float n = (float)seed, tm = (float)app_now() * (1 + 0.13f * n) + 17.0f * n, p = 2.39f * n; /* (as the bar's pieces: each its own pace and phase) */
   float su = 0.5f + 0.4f * (0.55f * sinf(tm * 0.27f + p) + 0.3f * sinf(tm * 0.43f + 2.0f + 1.7f * p) + 0.15f * sinf(tm * 0.71f + 4.4f + 2.3f * p)), sv = 0.32f + 0.1f * sinf(tm * 0.33f + 1.0f + p);
   lglass_light(su - 0.12f);
-  if (!t) { lglass_shell(x, y, w, h, r, RGBA(14, 14, 22, 120), k); return; }
+  if (!t) { lglass_shell(x, y, w, h, r, RGBA(0x11, 0x0f, 0x0d, 120), k); return; }
   gfx_shadow(x, y + 12, w, h, r, 40, BLACK_A((int)(64 * fminf(k, 1))));
   gfx_liquid_spot(su, sv, (small ? 0.6f : 1.0f) * fminf(1, 80 / h) * lgSoft); gfx_liquid(t, x, y, w, h, r, fminf(h * 0.5f, 30) * lgSoft, fminf(k, 1), u0, v0, u1, v1); lgSoft = 1; /* (the spot's bend grows with the glass: a big sheet takes a pill's) */
   if (dark > 0.004f) gfx_rrect(x, y, w, h, r, col_alpha(PAGE | 0xff000000u, fminf(dark, 1)));
-  gfx_rrect(x, y, w, h, r, RGBA(10, 10, 16, (int)(fminf(18 * k, 50))));
+  gfx_rrect(x, y, w, h, r, RGBA(0x0c, 0x0a, 0x09, (int)(fminf(18 * k, 50))));
   gfx_rrect(x, y, w, h, r, acc_a(0.08f * k));
   gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(fminf(28 * k, 70))), WHITE_A(0));
   gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(34 * k, 90))));

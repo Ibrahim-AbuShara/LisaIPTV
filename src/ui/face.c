@@ -10,9 +10,9 @@
 static const uint32_t PAL[FACE_PALETTES] = { /* (the first twelve keep their places: profiles already made point at them) */
   0xffF3E6D0, /* cream */ 0xffF6B89A, /* peach */ 0xffE7B3B0, /* rose */  0xffCDBDEB, /* lilac */
   0xff9CCFF2, /* sky */   0xff8FD9B6, /* mint */  0xffF5D77A, /* butter */ 0xff4B3A86, /* violet */
-  0xff1E4D4F, /* teal */  0xff3E5A3A, /* moss */  0xff3C5A80, /* dusk */  0xff44475A, /* slate */
+  0xff1E4D4F, /* teal */  0xff3E5A3A, /* moss */  0xff3C5A80, /* dusk */  0xff52473f, /* slate */
   0xffFF8A80, /* coral */ 0xffFFB74D, /* orange */ 0xffDCE775, /* lime */ 0xff4DD0E1, /* aqua */
-  0xff7986CB, /* indigo */ 0xffF48FB1, /* pink */ 0xffA1887F, /* mocha */ 0xff2B2B3A, /* night */
+  0xff7986CB, /* indigo */ 0xffF48FB1, /* pink */ 0xffA1887F, /* mocha */ 0xff322c27, /* night */
 };
 const unsigned face_starters[FACE_STARTERS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 void face_colors(int pal, uint32_t *g, uint32_t *f) { pal = ((pal % FACE_PALETTES) + FACE_PALETTES) % FACE_PALETTES; if (g) *g = PAL[pal]; if (f) *f = PAL[pal]; }
@@ -35,7 +35,7 @@ static float CX, CY, R, INK, KM = 1; static int LV, PASS = 2; /* LV 2: d >= 260,
 #define DARK 0xff35232Eu
 #define WHITE 0xffFFFFFFu
 #define PINK 0xffF4A3B4u
-#define SHADE 0xff3A2150u /* the colour of a shade: a deep violet, never black */
+#define SHADE 0xff342d28u /* the colour of a shade: a deep violet, never black */
 static float OPEN, LX, LY;
 static float U(float u) { return CX + u * R; }
 static float V(float v) { return CY + v * R; }
@@ -90,7 +90,7 @@ static void ao(float u, float v, float rx, float ry, float a) { S(u, v, rx, ry, 
 static void eye(float x, float y, float r, float white, uint32_t lid) {
   float o = OPEN, wr = white > 0 ? white : r;
   if (o < 0.3f) { arc(x, y - wr * 0.5f, wr * 0.9f, 0.2f * PI, 0.8f * PI, TH(fmaxf(0.02f, wr * 0.13f)), lid); return; }
-  if (white > 0) { F(x, y, wr + INK, wr * o + INK, -1, fade(DARK, 0.8f)); G(x, y, wr, wr * o, -1, 0xffECE5F4u, WHITE); x += LX * (wr - r) * 0.55f; y += LY * (wr - r) * 0.4f * o; }
+  if (white > 0) { F(x, y, wr + INK, wr * o + INK, -1, fade(DARK, 0.8f)); G(x, y, wr, wr * o, -1, 0xffede9ddu, WHITE); x += LX * (wr - r) * 0.55f; y += LY * (wr - r) * 0.4f * o; }
   else if (LV) ao(x, y - r * 0.45f, r * 1.35f, r * o * 1.2f, 0.16f);
   float h = r * o; G(x, y, r, h, -1, col_mix(DARK, WHITE, 0.16f), col_mix(DARK, 0xff000000u, 0.35f));
   if (o > 0.55f) { F(x - r * 0.3f, y - h * 0.36f, r * 0.34f, r * 0.34f, -1, WHITE); F(x + r * 0.34f, y + h * 0.36f, r * 0.13f, r * 0.13f, -1, fade(WHITE, 0.85f)); } }
@@ -145,7 +145,7 @@ static void character(int kind, float ph) {
       INKED { paint(-0.2f, 0.66f, w); P(0, 0.24f, 0.5f, 0.42f, 0.41f); P(0, 0.36f, 0.545f, 0.22f, -1); fluff(0.505f, 0.38f); if (LV) { K(-0.02f, -0.15f, -0.06f, -0.24f, 0.05f, 0.02f); K(0.04f, -0.15f, 0.07f, -0.23f, 0.045f, 0.02f); } }
       lift(0, 0.24f, 0.5f, 0.42f, 0.41f, w); if (LV) lift(0, 0.36f, 0.545f, 0.22f, -1, w);
       eyes(0.19f, 0.215f, 0.08f, 0, DARK);
-      INKED { grad(0.38f, 0.5f, WHITE, 0xffE2DAECu); P(0, 0.44f, 0.045f, 0.05f, 0.02f); } if (LV) F(0, 0.445f, TH(0.006f), 0.04f, -1, fade(mo, 0.5f));
+      INKED { grad(0.38f, 0.5f, WHITE, 0xffe3ded3u); P(0, 0.44f, 0.045f, 0.05f, 0.02f); } if (LV) F(0, 0.445f, TH(0.006f), 0.04f, -1, fade(mo, 0.5f));
       mouthw(0.37f, 0.048f, 0.014f, mo); nose(0, 0.315f, 0.046f, 0.032f, 0xffF08FA0u);
       blush(0.35f, 0.36f, 0.075f, 0xffF58FA4u); break; }
     case 4: { const uint32_t o = 0xffF07C36, w = 0xffFFF6EA, dk = 0xff4A2A2E; /* fox */
@@ -160,13 +160,13 @@ static void character(int kind, float ph) {
       eyes(0.03f, 0.25f, 0.08f, 0, DARK);
       mouthw(0.395f, 0.045f, 0.013f, dk); nose(0, 0.325f, 0.066f, 0.048f, dk);
       blush(0.3f, 0.36f, 0.06f, 0xffF58FA0u); break; }
-    case 5: { const uint32_t w = 0xffFCFBF7, k = 0xff2B2530; /* panda */
-      INKED { for (int s = -1; s <= 1; s += 2) { grad(-0.56f, -0.18f, 0xff4C4458u, k); P(s * 0.43f, -0.35f + (s < 0 ? twitch * 0.5f : 0), 0.185f, 0.185f, -1); } }
-      if (LV) for (int s = -1; s <= 1; s += 2) S(s * 0.43f - 0.05f, -0.42f, 0.09f, 0.07f, 1, fade(0xff9088A8u, 0.5f));
+    case 5: { const uint32_t w = 0xffFCFBF7, k = 0xff2d2723; /* panda */
+      INKED { for (int s = -1; s <= 1; s += 2) { grad(-0.56f, -0.18f, 0xff52473fu, k); P(s * 0.43f, -0.35f + (s < 0 ? twitch * 0.5f : 0), 0.185f, 0.185f, -1); } }
+      if (LV) for (int s = -1; s <= 1; s += 2) S(s * 0.43f - 0.05f, -0.42f, 0.09f, 0.07f, 1, fade(0xff918e87u, 0.5f));
       INKED { paint(-0.4f, 0.64f, w); P(0, 0.12f, 0.57f, 0.5f, 0.48f); P(0, 0.27f, 0.6f, 0.25f, -1); fluff(0.56f, 0.3f); }
       lift(0, 0.12f, 0.57f, 0.5f, 0.48f, w); if (LV) lift(0, 0.27f, 0.6f, 0.25f, -1, w);
-      for (int s = -1; s <= 1; s += 2) { G(s * 0.23f, 0.03f, 0.15f, 0.15f, -1, 0xff453D50u, k); F(s * 0.29f, 0.125f, 0.115f, 0.115f, -1, k); }
-      eyes(0.05f, 0.235f, 0.052f, 0.078f, 0xffE6DEF0u);
+      for (int s = -1; s <= 1; s += 2) { G(s * 0.23f, 0.03f, 0.15f, 0.15f, -1, 0xff4a4039u, k); F(s * 0.29f, 0.125f, 0.115f, 0.115f, -1, k); }
+      eyes(0.05f, 0.235f, 0.052f, 0.078f, 0xffe7e2d7u);
       F(0, 0.31f, TH(0.012f), 0.03f, -1, k); mouthw(0.34f, 0.05f, 0.014f, k); nose(0, 0.255f, 0.075f, 0.05f, k);
       blush(0.33f, 0.4f, 0.07f, 0xffF58FA0u); break; }
     case 6: { const uint32_t g = 0xff7ECD5E, d = 0xff2F5E2E; /* frog */
@@ -191,18 +191,18 @@ static void character(int kind, float ph) {
     case 8: { const uint32_t n = 0xff3A4C7C, w = 0xffFCFBF7, bk = 0xffF7A83A; /* penguin */
       INKED { grad(-0.5f, 0.64f, n, 0xff1C2440u); P(0, 0.12f, 0.57f, 0.52f, 0.5f); K(0, -0.36f, 0.08f + twitch, -0.57f, 0.07f, 0.02f); if (LV) K(-0.04f, -0.36f, -0.1f, -0.5f, 0.05f, 0.02f); }
       lift(0, 0.12f, 0.57f, 0.52f, 0.5f, n); S(-0.14f, -0.22f, 0.26f, 0.12f, 1, fade(0xff8AA6E0u, 0.5f));
-      F(-0.17f, 0.16f, 0.3f, 0.3f, -1, w); F(0.17f, 0.16f, 0.3f, 0.3f, -1, w); G(0, 0.36f, 0.3f, 0.21f, -1, w, 0xffD6CEECu);
+      F(-0.17f, 0.16f, 0.3f, 0.3f, -1, w); F(0.17f, 0.16f, 0.3f, 0.3f, -1, w); G(0, 0.36f, 0.3f, 0.21f, -1, w, 0xffd8d4c9u);
       eyes(0.1f, 0.2f, 0.08f, 0, DARK);
       INKED { paint(0.2f, 0.36f, bk); P(0, 0.275f, 0.105f, 0.058f, -1); } F(0, 0.29f, 0.07f, TH(0.008f), -1, fade(ink(bk), 0.8f)); if (LV) F(-0.03f, 0.245f, 0.04f, 0.014f, -1, fade(WHITE, 0.6f));
       blush(0.31f, 0.33f, 0.07f, 0xffF58FA0u); break; }
-    case 9: { const uint32_t g = 0xffBFB8D2, in = 0xffF7B6C6, mo = 0xff6A4A6A; /* mouse */
+    case 9: { const uint32_t g = 0xffc1bdb4, in = 0xffF7B6C6, mo = 0xff62554c; /* mouse */
       INKED { for (int s = -1; s <= 1; s += 2) { paint(-0.56f, 0.0f, g); P(s * 0.44f, -0.26f + (s < 0 ? twitch : 0), 0.28f, 0.28f, -1); } }
       for (int s = -1; s <= 1; s += 2) { float t = s < 0 ? twitch : 0; lift(s * 0.44f, -0.26f + t, 0.28f, 0.28f, -1, g); G(s * 0.44f, -0.26f + t, 0.195f, 0.195f, -1, shd(in, 0.4f), in); if (LV) { F(s * 0.44f - 0.06f, -0.33f + t, 0.07f, 0.05f, -1, fade(lit(in, 0.7f), 0.6f)); ao(s * 0.33f, -0.08f, 0.2f, 0.13f, 0.38f); } }
       INKED { paint(-0.27f, 0.64f, g); P(0, 0.18f, 0.48f, 0.44f, 0.42f); P(0, 0.33f, 0.52f, 0.22f, -1); fluff(0.48f, 0.35f); if (LV) { K(-0.01f, -0.22f, 0.05f, -0.35f, 0.06f, 0.015f); K(-0.04f, -0.22f, -0.08f, -0.31f, 0.045f, 0.015f); } }
       lift(0, 0.18f, 0.48f, 0.44f, 0.42f, g); if (LV) lift(0, 0.33f, 0.52f, 0.22f, -1, g); light(0, 0.18f, 0.48f, 0.44f, g);
-      muzzle(0.34f, 0.17f, 0xffF6F1F8u);
+      muzzle(0.34f, 0.17f, 0xfff8f3e7u);
       eyes(0.13f, 0.2f, 0.08f, 0, DARK);
-      if (LV) INKED { grad(0.38f, 0.47f, WHITE, 0xffE2DAECu); P(0, 0.42f, 0.036f, 0.034f, 0.012f); }
+      if (LV) INKED { grad(0.38f, 0.47f, WHITE, 0xffe3ded3u); P(0, 0.42f, 0.036f, 0.034f, 0.012f); }
       mouthw(0.365f, 0.042f, 0.013f, mo); nose(0, 0.31f, 0.05f, 0.036f, 0xffF08FA0u);
       if (LV) whiskers(0.34f, 0.3f, 0.26f, fade(mo, 0.45f));
       blush(0.31f, 0.33f, 0.07f, 0xffF58FA4u); break; }
@@ -216,14 +216,14 @@ static void character(int kind, float ph) {
       INKED { paint(0.1f, 0.42f, sn); P(0, 0.27f, 0.2f, 0.135f, -1); } if (LV) F(-0.06f, 0.2f, 0.08f, 0.028f, -1, fade(lit(sn, 0.8f), 0.6f));
       G(-0.07f, 0.275f, 0.03f, 0.05f, -1, mo, 0xffB85070u); G(0.07f, 0.275f, 0.03f, 0.05f, -1, mo, 0xffB85070u);
       blush(0.2f, 0.44f, 0.07f, 0xffF0708Au); break; }
-    case 11: { const uint32_t g = 0xffA8ACBE, in = 0xffF2E9EE, mo = 0xff3A3442; /* koala */
+    case 11: { const uint32_t g = 0xffb0ada4, in = 0xffF2E9EE, mo = 0xff3f3630; /* koala */
       INKED { for (int s = -1; s <= 1; s += 2) { paint(-0.5f, 0.12f, g); P(s * 0.47f, -0.18f, 0.26f, 0.26f, -1); if (LV) { P(s * 0.66f, -0.3f, 0.09f, 0.09f, -1); P(s * 0.69f, -0.1f, 0.09f, 0.09f, -1); P(s * 0.52f, -0.42f, 0.09f, 0.09f, -1); } } }
       for (int s = -1; s <= 1; s += 2) { lift(s * 0.47f, -0.18f, 0.26f, 0.26f, -1, g); G(s * 0.48f, -0.17f, 0.17f, 0.17f, -1, in, 0xffE8C4D4u); if (LV) ao(s * 0.36f, -0.04f, 0.2f, 0.14f, 0.36f); }
       INKED { paint(-0.33f, 0.64f, g); P(0, 0.15f, 0.52f, 0.46f, 0.45f); P(0, 0.3f, 0.56f, 0.23f, -1); fluff(0.52f, 0.32f); }
       lift(0, 0.15f, 0.52f, 0.46f, 0.45f, g); if (LV) lift(0, 0.3f, 0.56f, 0.23f, -1, g); light(0, 0.15f, 0.52f, 0.46f, g);
       eyes(0.07f, 0.275f, 0.08f, 0, DARK);
       smile(0, 0.485f, 0.045f, 0.013f, mo);
-      INKED { grad(0.08f, 0.4f, 0xff5C5268u, 0xff29232Eu); P(0, 0.245f, 0.105f, 0.155f, -1); } F(-0.035f, 0.15f, 0.04f, 0.03f, -1, fade(WHITE, 0.5f));
+      INKED { grad(0.08f, 0.4f, 0xff63564cu, 0xff2b2521u); P(0, 0.245f, 0.105f, 0.155f, -1); } F(-0.035f, 0.15f, 0.04f, 0.03f, -1, fade(WHITE, 0.5f));
       blush(0.3f, 0.42f, 0.07f, 0xffF58FA4u); break; }
     case 12: { const uint32_t y = 0xffFFD652, o = 0xffF59A32; /* chick */
       INKED { grad(-0.5f, 0.66f, y, 0xffEFA238u); P(0, 0.14f, 0.56f, 0.52f, 0.5f);
@@ -239,10 +239,10 @@ static void character(int kind, float ph) {
       lift(0, 0.12f, 0.57f, 0.52f, 0.48f, pu); light(0, 0.12f, 0.57f, 0.52f, pu);
       if (LV) { F(-0.38f, -0.1f, 0.05f, 0.036f, -1, fade(shd(pu, 0.8f), 0.5f)); F(0.4f, -0.04f, 0.038f, 0.028f, -1, fade(shd(pu, 0.8f), 0.5f)); F(0.32f, -0.2f, 0.026f, 0.02f, -1, fade(shd(pu, 0.8f), 0.5f)); }
       eye(0, -0.04f, 0.115f, 0.23f, DARK);
-      F(0, 0.39f, 0.25f, 0.085f, -1, 0xff3A1E40u); F(0.03f, 0.435f, 0.1f, 0.04f, -1, 0xffF07A90u);
+      F(0, 0.39f, 0.25f, 0.085f, -1, 0xff302925u); F(0.03f, 0.435f, 0.1f, 0.04f, -1, 0xffF07A90u);
       F(-0.1f, 0.34f, 0.04f, 0.035f, 0.016f, WHITE); F(0.1f, 0.34f, 0.04f, 0.035f, 0.016f, WHITE);
       blush(0.19f, 0.46f, 0.06f, 0xffF58FC0u); break; }
-    case 14: { const uint32_t g = 0xff8AE4C4, d = 0xff1E2440, ball = 0xffF7D872; /* alien */
+    case 14: { const uint32_t g = 0xff8AE4C4, d = 0xff2a2520, ball = 0xffF7D872; /* alien */
       float bob = 0.03f * sinf((float)T * 2.2f + ph);
       INKED { for (int s = -1; s <= 1; s += 2) { float top = -0.66f - s * bob; grad(-0.75f, -0.35f, shd(g, 0.2f), shd(g, 0.4f)); P(s * 0.22f, (top - 0.38f) / 2, 0.024f, (-0.38f - top) / 2, -1); paint(-0.8f, -0.6f, ball); P(s * 0.22f, top - 0.04f, 0.07f, 0.07f, -1); } }
       if (LV) for (int s = -1; s <= 1; s += 2) F(s * 0.22f - 0.02f, -0.725f - s * bob, 0.022f, 0.022f, -1, fade(WHITE, 0.7f));
@@ -256,14 +256,14 @@ static void character(int kind, float ph) {
         if (o > 0.55f) { F(x - 0.05f, y - 0.085f * o, 0.045f, 0.045f, -1, WHITE); if (LV) F(x + 0.055f, y + 0.08f * o, 0.02f, 0.02f, -1, fade(WHITE, 0.9f)); } }
       F(-0.025f, 0.31f, 0.01f, 0.014f, -1, fade(d, 0.6f)); F(0.025f, 0.31f, 0.01f, 0.014f, -1, fade(d, 0.6f)); smile(0, 0.45f, 0.05f, 0.013f, fade(d, 0.85f));
       blush(0.33f, 0.3f, 0.06f, 0xffF08AC0u); break; }
-    default: { const uint32_t m = 0xffC6CEDA, d = 0xff2B3040, glow = 0xff7FE8F5; /* robot */
+    default: { const uint32_t m = 0xffC6CEDA, d = 0xff372f2a, glow = 0xff7FE8F5; /* robot */
       uint32_t lamp = col_mix(0xffB03838u, 0xffFF7A6Au, pulse);
       G(0, -0.5f, 0.018f, 0.12f, -1, 0xff6A7488u, d);
       INKED { grad(-0.72f, -0.58f, lit(lamp, 0.25f), shd(lamp, 0.4f)); P(0, -0.65f, 0.065f, 0.065f, -1); } if (LV) F(-0.02f, -0.675f, 0.02f, 0.02f, -1, fade(WHITE, 0.7f));
       INKED { grad(-0.1f, 0.3f, 0xff7A859Cu, 0xff3A4254u); P(-0.56f, 0.1f, 0.07f, 0.15f, 0.04f); P(0.56f, 0.1f, 0.07f, 0.15f, 0.04f); }
       INKED { grad(-0.42f, 0.56f, lit(m, 0.1f), shd(m, 0.6f)); P(0, 0.07f, 0.52f, 0.47f, 0.17f); }
       lift(0, 0.07f, 0.52f, 0.47f, 0.17f, lit(m, 0.2f)); F(-0.1f, -0.325f, 0.3f, 0.022f, -1, fade(WHITE, 0.75f));
-      F(0, -0.02f, 0.415f, 0.22f, 0.135f, shd(m, 0.7f)); G(0, -0.02f, 0.39f, 0.195f, 0.115f, 0xff3C4560u, 0xff1C2030u);
+      F(0, -0.02f, 0.415f, 0.22f, 0.135f, shd(m, 0.7f)); G(0, -0.02f, 0.39f, 0.195f, 0.115f, 0xff3C4560u, 0xff25201cu);
       if (LV) { F(-0.2f, -0.15f, 0.12f, 0.018f, -1, fade(WHITE, 0.22f)); F(-0.03f, -0.15f, 0.025f, 0.018f, -1, fade(WHITE, 0.22f)); }
       for (int s = -1; s <= 1; s += 2) { float x = s * 0.17f + LX * 0.04f, y = -0.03f + LY * 0.02f, ry = 0.085f * OPEN + 0.008f;
         G(x, y, 0.085f, ry, -1, lit(glow, 0.35f), glow); if (LV && OPEN > 0.55f) F(x - 0.028f, y - 0.03f, 0.024f, 0.024f, -1, fade(WHITE, 0.9f)); }

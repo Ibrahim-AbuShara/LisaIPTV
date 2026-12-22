@@ -91,7 +91,10 @@ static void add(const Stream *arr, int n, int gIdx, const char *gName, int resum
 }
 static void on_part(StreamGroup *g, int gi, void *ud) { if ((unsigned)(uintptr_t)ud == S.tok) add(g->items, g->n, gi + 1, g->name, 0); free(g->items); } /* the part is ours: add() keeps copies */
 static void on_any(int pending, int count, void *ud) { if ((unsigned)(uintptr_t)ud != S.tok) return; S.pend = pending; S.asked = count; } /* (with it, an addon's answer is read whole, not its first 40: add() keeps PER_ADDON) */
-static void on_done(int total, void *ud) { (void)total; if ((unsigned)(uintptr_t)ud != S.tok) return; S.loading = 0; if (S.open) rebuild(); }
+static int onePlays; static void play(int i);
+/* Play pressed: a title with one stream (an IPTV account's films and episodes) has nothing to choose, it starts */
+void streams_one_plays(void) { onePlays = 1; if (S.open && !S.loading && S.total == 1) for (int i = 0; i < S.n; i++) if (S.kind[i] == R_PLAIN) { onePlays = 0; play(i); return; } }
+static void on_done(int total, void *ud) { (void)total; if ((unsigned)(uintptr_t)ud != S.tok) return; S.loading = 0; if (S.open) { rebuild(); if (onePlays && !S.closing) streams_one_plays(); } onePlays = 0; }
 static int key(int k);
 static void tick(float dt);
 static void draw(void);
@@ -102,7 +105,7 @@ static float sheet_x(void) { return app_rtl() ? 0 : SB_W - SW; }
 static char emptyNote[200]; /* said instead of "No streams found." (an episode that has not aired) */
 void streams_empty_note(const char *t) { snprintf(emptyNote, sizeof emptyNote, "%s", t ? t : ""); }
 void streams_show(const char *type, const char *id, const char *vid, const char *title, const char *epLabel) {
-  emptyNote[0] = 0;
+  emptyNote[0] = 0; onePlays = 0;
   char k[160]; snprintf(k, sizeof k, "%s|%s", type, vid);
   float cur = S.closing ? S.out.v : S.open ? S.op.v : 0; S.open = 1; S.closing = 0; S.zone = 0; if (app_overlay != &sheet) sUnder = app_overlay; app_overlay = &sheet; /* (over All channels: it has the keys again after) */
   /* from closed: it slides in once with its glass baked; reopened mid-close: the slide just turns back */

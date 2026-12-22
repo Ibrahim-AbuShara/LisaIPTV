@@ -30,7 +30,7 @@ void   img_frame(void);                  /* marks the frame (for eviction) */
 void   img_release_unused(int keepMb);   /* evicts least recently drawn textures over the budget */
 void   img_set_budget_mb(int mb);
 void   img_log_stats(void);          /* one [img] line: fetches and new connections, where decodes came from, thrash, the on-screen wait */
-void   img_set_draw_scale(float s);      /* surface pixels per layout unit when below 1: pictures are decoded at the size really drawn */
+void   img_set_draw_scale(float s);      /* surface pixels per layout unit (up to 2, a 4K surface): pictures are decoded at the size really drawn */
 int    img_used_mb(void);
 /* computes cover-crop uv for drawing a texture of aspect `ta` into a box of aspect `ba`, anchored at the top (posters) or centre */
 void   img_cover_uv(float ta, float ba, int anchorTop, float *u0, float *v0, float *u1, float *v1);

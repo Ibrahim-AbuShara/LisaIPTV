@@ -254,7 +254,7 @@ static void tab_act(int i, int b) { (void)b; R.zone = 3; tab_go(i); }
 /* a small glass chip with words (the tag on the still) */
 static float chip(float x, float y, const char *s, float f, int cur, int rtl) { /* f: how focused, 0..1 (it fades) */
   float w = text_width(s, 22, 700, 0.3f) + 36, h = 14 + text_line_height(22), cx = rtl ? x - w : x;
-  if (f < 0.999f) { gfx_shadow(cx, y + 4, w, h, h / 2, 18, BLACK_A(110)); gfx_rrect(cx, y, w, h, h / 2, cur ? acc_a(0.55f) : RGBA(14, 12, 20, 178)); gfx_rrect_v(cx, y, w, h, h / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(cx, y, w, h, h / 2, 1, WHITE_A(46)); }
+  if (f < 0.999f) { gfx_shadow(cx, y + 4, w, h, h / 2, 18, BLACK_A(110)); gfx_rrect(cx, y, w, h, h / 2, cur ? acc_a(0.55f) : RGBA(0x0f, 0x0d, 0x0c, 178)); gfx_rrect_v(cx, y, w, h, h / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(cx, y, w, h, h / 2, 1, WHITE_A(46)); }
   if (f > 0.001f) { gfx_opacity_push(f); gfx_rrect(cx, y, w, h, h / 2, ACC); gfx_rrect_h(cx, y, w, h, h / 2, WHITE_A(0), WHITE_A(56));  gfx_opacity_pop(); }
   text_draw(s, cx + w / 2, y + 7, 22, 700, col_mix(WHITE_A(245), ACC_FG, f), 0.3f, 0, ALIGN_CENTER);
   return w;
@@ -282,7 +282,7 @@ float revpanel_badge(float x, float y, float h, const char *src, float k, int rt
       gfx_circle(cx - r * 0.22f, cy - r * 0.72f, r * 0.24f, RGB(0, 145, 45)); gfx_circle(cx + r * 0.22f, cy - r * 0.72f, r * 0.24f, RGB(0, 145, 45)); }
     else { gfx_circle(cx, cy, r * 0.62f, c); for (int i = 0; i < 6; i++) { float a = i * 1.047f + 0.3f; gfx_circle(cx + cosf(a) * r * 0.62f, cy + sinf(a) * r * 0.62f, r * 0.3f, c); } }
     return w; }
-  if (!strcmp(src, "Metacritic")) { gfx_circle(cx, cy, r, RGB(10, 10, 12)); gfx_ring(bx, y, w, h, r, h * 0.08f, RGB(255, 204, 51));
+  if (!strcmp(src, "Metacritic")) { gfx_circle(cx, cy, r, RGB(0x0c, 0x0a, 0x09)); gfx_ring(bx, y, w, h, r, h * 0.08f, RGB(255, 204, 51));
     text_draw("m", cx, cy - text_line_height(h * 0.62f) / 2 - h * 0.04f, h * 0.62f, 900, WHITE_A(255), 0, 0, ALIGN_CENTER); return w; }
   if (!strcmp(src, "Trakt")) { gfx_circle(cx, cy, r, c); gfx_ring(bx + h * 0.2f, y + h * 0.2f, h * 0.6f, h * 0.6f, h * 0.3f, h * 0.08f, WHITE_A(255));
     text_draw("\xe2\x9c\x93", cx, cy - text_line_height(h * 0.36f) / 2, h * 0.36f, 900, WHITE_A(255), 0, 0, ALIGN_CENTER); return w; }
@@ -377,7 +377,7 @@ static void draw_left(float x, float top, int rtl) {
       gfx_clip_push(x + 8, cy - 12, LW - 16, 14 + text_line_height(22) + 30);
       float chh = 14 + text_line_height(22); fpill_to(&R.spill, xs[R.sel], 0, ws[R.sel], chh, GLIDE_DUR); fpill_tick(&R.spill, app_dt()); /* the chosen one's highlight glides along */
       for (int i = 0; i <= R.ns; i++) { float ox = xs[i] - R.swX.v; if (ox + ws[i] < -20 || ox > vw + 20) continue; float bx = rtl ? cx - ox : cx + ox, bl = rtl ? bx - ws[i] : bx;
-        hit_add(bl, cy, ws[i], chh, NULL, sw_act, i, 0); gfx_shadow(bl, cy + 4, ws[i], chh, chh / 2, 18, BLACK_A(110)); gfx_rrect(bl, cy, ws[i], chh, chh / 2, RGBA(14, 12, 20, 178)); gfx_ring(bl, cy, ws[i], chh, chh / 2, 1, WHITE_A(46)); }
+        hit_add(bl, cy, ws[i], chh, NULL, sw_act, i, 0); gfx_shadow(bl, cy + 4, ws[i], chh, chh / 2, 18, BLACK_A(110)); gfx_rrect(bl, cy, ws[i], chh, chh / 2, RGBA(0x0f, 0x0d, 0x0c, 178)); gfx_ring(bl, cy, ws[i], chh, chh / 2, 1, WHITE_A(46)); }
       { float f = R.zone == 2 ? 1 : 0.55f, ox = R.spill.x.v - R.swX.v, pw = R.spill.w.v, bl = rtl ? cx - ox - pw : cx + ox, nx = R.zone == 2 ? nudge_x(&R.nudge) : 0; /* bright with the focus, softer without */
         gfx_opacity_push(f * R.spill.a.v); gfx_rrect(bl + nx, cy, pw, chh, chh / 2, ACC | 0xff000000u);  gfx_opacity_pop(); }
       for (int i = 0; i <= R.ns; i++) { float ox = xs[i] - R.swX.v; if (ox + ws[i] < -20 || ox > vw + 20) continue; float bx = rtl ? cx - ox : cx + ox, bl = rtl ? bx - ws[i] : bx;

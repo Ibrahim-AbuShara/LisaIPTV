@@ -14,9 +14,8 @@
 #include <math.h>
 
 /* The start screen, quiet: on the page's own dark, the app's two glows drifting out from the middle to their corners
-   as it fades in, and the mark: the circle settling from 0.96, then the play, then
-   ORIGIN as its letters close up, still until Home is complete; leaving, it grows a touch and fades. Drawn, no
-   picture to load. */
+   as it fades in, and the mark: Lisa in her circle settling from 0.96, then
+   the name as its letters close up, still until Home is complete; leaving, it grows a touch and fades. */
 static int on, waitHome, gone; static float outS; static Orbs orbs; static double t0, cap, signedAt; static Timer1 out; 
 #define MIN_UP 0.9  /* the entrance has room to finish */
 /* ready = the first two rows' visible posters are in, the hero text is set and the backdrop is up:
@@ -40,7 +39,7 @@ void splash_tick(float dt) {
   if (el < MIN_UP || (waitHome && el < cap && (!board_home_ready() || (signedAt > 0 && !welcome_ready())))) return; /* (signed in: the guide's pictures in too) */
   splash_end();
 }
-/* the mark, drawn (no tile): the circle in its violet, the rounded play in white, ORIGIN spaced out under it */
+/* the mark: the cat in a circle, the name under it */
 void splash_draw(void) {
   if (!on) return;
   float lv = gone ? ease_apply(EASE_CSS_EASE, timer_x(&out)) : 0, a = 1 - lv; gfx_opacity_push(a);
@@ -48,14 +47,14 @@ void splash_draw(void) {
   gfx_rect(0, 0, SB_W, SB_H, PAGE);
   if (signedAt > 0) { login_backdrop_draw(); login_loading_draw(signedAt, 1); gfx_opacity_pop(); return; } /* right after signing in: the same loading carries on, no mark */
   { float g = ease_apply(EASE_IN_OUT, t / 1.1f), sp = 1 + 0.9f * (1 - ease_apply(EASE_OUT, t / 1.6f)); /* the glows: from the middle out round their corners as the screen comes, then drifting round them */
-    orbs_step(&orbs, app_dt() * 2.2f, 0, sp, 2.2f); orbs_draw_col(&orbs, g, 0xb08cff, 0x7a4cf0); } /* (always the mark's purple, whatever the accent; their drift twice as quick here, the screen is short) */
+    orbs_step(&orbs, app_dt() * 2.2f, 0, sp, 2.2f); orbs_draw_col(&orbs, g, 0xc98f78, 0x8a9460); } /* (always the mark's rose and sage, whatever the accent; their drift twice as quick here, the screen is short) */
   float k = ease_apply(EASE_OUT, (t - 0.05f) / 0.7f), kp = ease_apply(EASE_OUT, (t - 0.3f) / 0.5f), kt = ease_apply(EASE_OUT, (t - 0.45f) / 0.7f);
   float s = 0.96f + 0.04f * k;
   if (gone) { s = outS + (1.05f - outS) * lv; } else outS = s;
   gfx_scale_push(s, s, cx, cy);
-  gfx_opacity_push(k); gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, RGB(0x6a, 0x45, 0xe0), RGB(0x2f, 0x1a, 0x9e)); gfx_rrect_v(cx - R, cy - R, 2 * R, 2 * R, R, WHITE_A(26), WHITE_A(0)); /* (its light from the top, inside the circle) */ gfx_opacity_pop();
-  { float S = 2 * R * 512 / 264.0f; gfx_opacity_push(kp); icon_draw("o_play", cx - S * 256 / 512 + 6 * (1 - kp), cy - S * 226 / 512, S, WHITE_A(255)); gfx_opacity_pop(); }
+  { static char pic[1100]; if (!pic[0]) snprintf(pic, sizeof pic, "file://%s/logo.png", plat_asset_dir()); float asp; GLuint lt = img_get(pic, 480, 480, &asp); /* Lisa, in her circle, with a fine cream ring */
+    gfx_opacity_push(k); gfx_circle(cx, cy, R, RGB(0, 0, 0)); if (lt) gfx_image(lt, cx - R, cy - R, 2 * R, 2 * R, R, WHITE_A((int)(255 * kp)), 0, 0, 1, 1); gfx_ring(cx - R, cy - R, 2 * R, 2 * R, R, 2, col_alpha(RGB(0xf4, 0xe8, 0xd8), 0.55f)); gfx_opacity_pop(); }
   gfx_scale_pop();
-  gfx_opacity_push(kt); text_draw("ORIGIN", cx + 10, cy + R + 56 + 8 * (1 - kt), 40, 700, WHITE_A(240), 20 - 6 * kt, 0, ALIGN_CENTER); gfx_opacity_pop();
+  gfx_opacity_push(kt); text_draw("LisaIPTV", cx + 10, cy + R + 56 + 8 * (1 - kt), 44, 700, RGB(0xfe, 0xf5, 0xe6), 12 - 6 * kt, 0, ALIGN_CENTER); gfx_opacity_pop();
   gfx_opacity_pop();
 }

@@ -68,7 +68,7 @@ static void tick(void) {
   if (!nh) { askAt = now - 4; return; } /* no logo yet (a busy start): asked again, the wall fades in once they come */
   final = 1;
   if (wtOk < 0) wtOk = gfx_target_create(&wt, TEXW, TEXH); if (!wtOk) return;
-  float sc = SB_W / WW; gfx_target_begin(&wt, RGBA(14, 13, 20, 255)); gfx_scale_push(sc, sc, 0, 0); grid(0, 0, WW, WH); gfx_scale_pop(); gfx_target_end();
+  float sc = SB_W / WW; gfx_target_begin(&wt, RGBA(0x10, 0x0e, 0x0c, 255)); gfx_scale_push(sc, sc, 0, 0); grid(0, 0, WW, WH); gfx_scale_pop(); gfx_target_end();
   if (!baked) bakedAt = now; baked = 1;
 }
 static float wall_in(void) { if (!baked) return 0; float t = (float)((app_now() - bakedAt) / FADE); if (t >= 1) return 1; return t * t * (3 - 2 * t); }
@@ -98,11 +98,11 @@ float livewall_word(float x, float y, int px, float maxW, int align) {
 
 void livewall_card(float x, float y, float w, float h, float r, int focused) {
   tick(); double now = app_now(); uint32_t ac = ACC2 | 0xff000000u; float cx = x + w / 2, cy = y + h / 2, m = w < h ? w : h; int label = fabsf(w - h) > 1;
-  gfx_rrect(x, y, w, h, r, RGB(14, 13, 20));
+  gfx_rrect(x, y, w, h, r, RGB(0x10, 0x0e, 0x0c));
   window(x, y, w, h, r, WIN * (label ? 1.25f : 1), 1, 0.071f, 0.053f);
   /* the theme over it: the accent from above, deep below, and a light turning slowly round */
   float ph = (float)fmod(now / 11.0, 1) * 6.2832f;
-  gfx_rrect_v(x, y, w, h, r, col_alpha(col_mix(ac, RGB(10, 9, 15), 0.30f), 0.34f), col_alpha(col_mix(ac, RGB(6, 5, 10), 0.8f), 0.74f));
+  gfx_rrect_v(x, y, w, h, r, col_alpha(col_mix(ac, RGB(0x0b, 0x0a, 0x09), 0.30f), 0.34f), col_alpha(col_mix(ac, RGB(0x07, 0x06, 0x05), 0.8f), 0.74f));
   gfx_rrect_h(x, y, w, h, r, col_alpha(ac, 0.22f * (0.5f + 0.5f * cosf(ph))), col_alpha(ac, 0.22f * (0.5f - 0.5f * cosf(ph))));
   gfx_alpha_tex(soft_tex(), cx - m * (label ? 0.7f : 0.42f), cy - m * 0.42f, m * (label ? 1.4f : 0.84f), m * 0.84f, BLACK_A(150)); /* a soft dark at the centre, under the mark */
   static float lw; static unsigned lg; if (!lw || lg != i18n_gen()) { lg = i18n_gen(); lw = text_width(T("LIVE"), 19, 800, 2.6f); }
@@ -123,7 +123,7 @@ void livewall_card(float x, float y, float w, float h, float r, int focused) {
 
 /* Home's hero over a live title: the wall across its top, the accent glowing in from the right, dark where the words and the rows sit */
 void livewall_hero(float a) {
-  tick(); double now = app_now(); uint32_t ac = ACC2 | 0xff000000u, deep = RGB(10, 9, 15); const float H = 620;
+  tick(); double now = app_now(); uint32_t ac = ACC2 | 0xff000000u, deep = RGB(0x0b, 0x0a, 0x09); const float H = 620;
   gfx_rect(0, 0, SB_W, SB_H, col_alpha(deep, a));
   window(0, 0, SB_W, H, 0, SB_W / WW, 0.46f * a, 0.021f, 0.031f);
   float ph = (float)fmod(now / 16.0, 1) * 6.2832f;

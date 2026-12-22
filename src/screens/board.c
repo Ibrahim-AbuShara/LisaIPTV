@@ -205,7 +205,7 @@ static float home_cardk(float k) { return k < 1 ? 1 - (1 - k) * 0.75f : k; }
 /* Home's layout (a person's: homeStyle, see LY_*); a face without Edit Home shows Classic */
 static int hsForce = -1; /* (the Home Studio demo drawing Home in another layout for a moment: homeedit_demo_draw) */
 static int home_style(void) { static unsigned ser = ~0u; static int st; if (hsForce >= 0) return hsForce; if (!home_edit_available() || home_rows_only()) return 0; if (store_serial() != ser) { ser = store_serial(); st = atoi(store_get("homeStyle", "0")); if (st != LY_CINEMA && st != LY_UNFOLD) st = LY_CLASSIC; } /* (Billboard's 2, or anything unknown: Classic) */ return st; }
-#define LAY_FLAT RGB(0x0e, 0x0f, 0x14) /* Unfold: the flat page under its rows (no backdrop) */
+#define LAY_FLAT RGB(0x11, 0x0f, 0x0d) /* Unfold: the flat page under its rows (no backdrop) */
 static float sstep(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 static Tween hsA; static int hsShown = -1; /* the layout changing: the page dips out (hsA), changes layout (hsShown) and comes back */
 static int style_shown(void) { return hsShown < 0 ? home_style() : hsShown; }
@@ -723,9 +723,9 @@ static void fy_tick(Board *b, float dt) {
   int want = fy_car(b) && (spotLike(b) || (b->ptrHold && FY.up.to > 0.5f)); tween_to(&FY.up, want ? 1 : 0, 0.3f, EASE_CSS_EASE); tween_to(&FY.pk, fy_pill_on() && FY.n ? 1 : 0, 0.26f, EASE_CSS_EASE); }
 static void feat_fill(Board *b) {
   if (b->kind != 1 || b->nfeat || b->featLoad) return; if (fy_fill(b)) return; FY.on = 0; b->featLoad = 1; b->featGotM = b->featGotS = 0;
-  time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm); char u[200];
-  snprintf(u, sizeof u, CINEMETA "/catalog/movie/year/genre=%d.json", tm.tm_year + 1900); sb_catalog_url(u, "movie", 20, on_feat, (void *)0);
-  sb_catalog_url(CINEMETA "/catalog/series/top.json", "series", 20, on_feat, (void *)1);
+  static CatalogDef df[2]; int hm = sb_disc_cats("movie", &df[0], NULL, 1), hs = sb_disc_cats("series", &df[1], NULL, 1); /* (the newest films and series of the account) */
+  if (hm) sb_catalog_url(df[0].url, "movie", 20, on_feat, (void *)0); else b->featGotM = 1;
+  if (hs) sb_catalog_url(df[1].url, "series", 20, on_feat, (void *)1); else b->featGotS = 1;
 }
 #define FEAT_SECS 5.0 /* the spotlight moves on by itself after this long (its current dot fills up meanwhile) */
 static void feat_arm(Board *b) { if (b->kind == 1) { b->featArmAt = app_now(); b->featAt = b->featArmAt + FEAT_SECS; } }
@@ -1037,7 +1037,7 @@ static void hero_chan(Board *b, int st) {
   { const Item *f = cur() == b && !topNav.active ? focused_of(b) : NULL; int ch = f && live_type(f->type) && strcmp(f->id, LIVE_ALL_ID);
     if (ch) hlLast = *f; hlBxa += ((ch ? 1.f : 0.f) - hlBxa) * fminf(1, dt * 6); } }
 static void hero_live_box(Board *b, float r) { /* (over the wall; Unfold: in its unit's art) */
-  if (hlBxa > 0.003f && hlLast.id[0]) { char lu[512]; sb_logo_of(&hlLast, lu, sizeof lu); float bx, by, bw, bh; if (lpk_box(b, &bx, &by, &bw, &bh)) lpk_draw(hlLast.id, lu, bx, by, bw, bh, r > 0 ? r : bw < LPK_W ? 20 : 28, hlBxa * hs_k(), RGB(22, 20, 30), RGB(12, 11, 17)); } }
+  if (hlBxa > 0.003f && hlLast.id[0]) { char lu[512]; sb_logo_of(&hlLast, lu, sizeof lu); float bx, by, bw, bh; if (lpk_box(b, &bx, &by, &bw, &bh)) lpk_draw(hlLast.id, lu, bx, by, bw, bh, r > 0 ? r : bw < LPK_W ? 20 : 28, hlBxa * hs_k(), RGB(0x19, 0x15, 0x13), RGB(0x0e, 0x0c, 0x0a)); } }
 /* a picture cover-cropped into a box (slide: where along a wider picture the box looks, 0 left .. 1 right; a taller one
    is cut a little above its middle: faces sit high) */
 static void art_cover(GLuint t, float asp, float x, float y, float w, float h, float r, float slide, uint32_t tint) {
@@ -1098,7 +1098,7 @@ static float play_line_at(const Item *it, float x, float y, int px, float a, int
   if (a <= 0.003f) return 0; int rtl = al == ALIGN_RIGHT, best = 1, res = it->cw && it->progress > 0 && !live_type(it->type); /* (white always: where it shows, OK plays) */
   const char *lb = T(res ? "Resume" : "Play"); /* (only these two in it; best stream off: the same word, the pill quiet) */
   float h = play_h(px), pad = px * 1.0f, ic = px * 0.66f, gap = px * 0.42f, lw = text_width(lb, px, 700, 0), w = pad + ic + gap + lw + pad * 1.1f, X = rtl ? x - w : x, cy = y + h / 2, ty = cy - text_line_height(px) / 2.0f;
-  uint32_t fg = best ? RGBA(18, 17, 26, 255) : WHITE_A(250);
+  uint32_t fg = best ? RGBA(0x15, 0x12, 0x10, 255) : WHITE_A(250);
   gfx_opacity_push(a); gfx_rrect(X, y, w, h, h / 2, best ? WHITE_A(245) : WHITE_A(64)); /* (best stream off: the same pill, quiet) */
   float ix = rtl ? X + w - pad - ic : X + pad; icon_draw("play", ix, cy - ic / 2, ic, fg);
   text_draw(lb, rtl ? ix - gap : ix + ic + gap, ty, px, 700, fg, 0, 0, al);
@@ -1127,7 +1127,7 @@ static void ci_info(Board *b, float a, float ta, float ma) {
   gfx_opacity_pop(); gfx_opacity_pop(); }
 static void hero_draw(Board *b) {
   float melt = btr_melt(), ta = 1 - (b->kind == 1 ? 0.81f : 0.22f) * melt, ma = 1 - 0.9f * melt; /* the trailer: the title stays at .78 (Discover's big one goes with the rows), the rest .1 */
-  if (b->kind == 1 && b->spotA.v > 0.001f) gfx_alpha_tex(scrim_tex(), 110, 96, SB_W - 220, 400 + b->spotY.v, RGBA(12, 11, 17, (int)(255 * b->spotA.v))); /* painted once, one quad */
+  if (b->kind == 1 && b->spotA.v > 0.001f) gfx_alpha_tex(scrim_tex(), 110, 96, SB_W - 220, 400 + b->spotY.v, RGBA(0x0e, 0x0c, 0x0a, (int)(255 * b->spotA.v))); /* painted once, one quad */
   if (b->kind == 1) { dots_draw(b); fy_draw(b); } /* (For you's line of posters, when there are picks) */
   if (b->kind == 0) { static int pw; int po = player_open(); if (pw && !po && cur() == b) hero_soon(b, 0); pw = po; } /* back from the player: the hero and the backdrop are the focused card's again (never the channel that played) */
   int st = b->kind == 0 ? style_shown() : 0;
@@ -1158,7 +1158,7 @@ static void hero_draw(Board *b) {
       xline_draw_w(&xl, tot ? line : xline_wait(&ws, gen, T("Loading channels…"), 1, WL_LIVE, WL_ACT_NONE, 0), rtl ? lx - lw - 22 : lx + lw + 22, y + lh / 2 - text_line_height(26) / 2, 26, 500, 0.5f, WHITE_A(190), nameW, align); }
     y += lh + 14;
     y += livewall_word(x, y, 112, nameW, align) + 18;
-    if (y + DESC_LH <= rows_top(b) - 10) text_draw(T("All your live add-ons, in one place."), x, y, DESC_PX, 400, WHITE_A(204), 0, nameW, align);
+    if (y + DESC_LH <= rows_top(b) - 10) text_draw(T("Every channel you have, in one place."), x, y, DESC_PX, 400, WHITE_A(204), 0, nameW, align);
     gfx_offset_pop(); gfx_opacity_pop(); return; }
   int chan = live_type(v->type); float metaH = text_line_height(META_PX) > 34 ? text_line_height(META_PX) : 34, logoMaxH = CL_ART, artTop = y; /* (the art's box: its foot fixed, whatever the title) */
   if (!chan && hl->homeName > 1) namePx = 56; /* (a name on two lines: smaller, so it keeps to the box) */
@@ -1362,12 +1362,12 @@ static void row_prefetch(Row *r, int slot, int from, int to) {
    top left corner, both in the person's theme colour (it comes and goes with the trailer) */
 static Row *mkRow; static int mkCol = -1;
 #define playing_mark board_playing_mark /* (the Library draws it too) */
-static uint32_t ltNow = 0xff3a3550u; /* (the colour Home shows now: lay_theme moves it) */
+static uint32_t ltNow = 0xff413832u; /* (the colour Home shows now: lay_theme moves it) */
 void board_playing_mark(float x, float y, float h, float a) {
   float cw = 58, chh = 40, px = x + 14, py = y + 14; (void)h; double t = app_now(); /* the top left corner: clear of the title and progress at the bottom */
   gfx_opacity_push(a); { float tt = (float)t; lglass_light(0.018f * sinf(tt * 0.157f) + 0.012f * sinf(tt * 0.263f + 1.3f) + 0.008f * sinf(tt * 0.411f + 4.1f)); } /* the same glass as the bar and the player, its light wandering */
   uint32_t ac = (app_is_board(SCR) ? ltNow : ACC) | 0xff000000u, ad = col_mix(ac, 0xff000000u, 0.55f); /* (the colour Home shows now: a dynamic accent's title colour, else the chosen one; elsewhere the app's) */
-  lglass_shell(px, py, cw, chh, chh / 2, col_mix(RGBA(12, 11, 17, 150), ad, 0.55f), 1); lglass_light(0); /* (the glass in the theme's own colour) */
+  lglass_shell(px, py, cw, chh, chh / 2, col_mix(RGBA(0x0e, 0x0c, 0x0a, 150), ad, 0.55f), 1); lglass_light(0); /* (the glass in the theme's own colour) */
   gfx_rrect(px, py, cw, chh, chh / 2, col_alpha(ac, 0.22f)); gfx_ring(px, py, cw, chh, chh / 2, 1.5f, col_alpha(ac, 0.55f));
   for (int i = 0; i < 3; i++) { float k = 0.5f + 0.5f * sinf((float)(t * 5.2 + i * 1.9)), bh = 8 + 14 * k, bx = px + 17 + i * 9;
     gfx_rrect(bx, py + chh / 2 + 11 - bh, 5, bh, 2.5f, i == 1 ? WHITE_A(250) : col_mix(ac, 0xffffffffu, 0.45f)); } /* (the bars: the accent made light, the middle one white) */
@@ -1543,7 +1543,7 @@ static void lay_shapes(Board *b) {
 static void live_tile(const Item *it, float x, float y, float w, float h, int bold) {
   int bare = bold == 2, nobox = bold >= 2; if (bold == 3) bold = 0; /* (2: in Unfold's unit, no box of its own nor its name, which the unit's words carry; the logo alone. 3: Unfold's row, its box drawn by the row at the card's own size and corner) */
   if (!strcmp(it->id, LIVE_ALL_ID)) { if (!nobox) livewall_card(x, y, w, h, CARD_R, 0); return; }
-  if (!nobox) { gfx_rrect(x, y, w, h, CARD_R, RGB(0x1c, 0x1f, 0x28)); gfx_rrect_v(x, y, w, h * 0.6f, CARD_R, WHITE_A(10), WHITE_A(0)); }
+  if (!nobox) { gfx_rrect(x, y, w, h, CARD_R, RGB(0x23, 0x1e, 0x1b)); gfx_rrect_v(x, y, w, h * 0.6f, CARD_R, WHITE_A(10), WHITE_A(0)); }
   const char *art = it->logo[0] ? it->logo : it->poster[0] ? it->poster : it->background; float npx = h > 200 ? 24 : 20; int nl = 1; if (!bare) { while (npx > 18 && text_wrap_count(it->name, w - 24, 3, (int)npx, bold ? 700 : 600, 0) > 2) npx -= 2; nl = text_wrap_count(it->name, w - 24, 2, (int)npx, bold ? 700 : 600, 0); if (nl < 1) nl = 1; } /* (its name whole: on two lines when one is not enough, smaller for a long one; the logo's box gives it the room) */
   float nlh = text_line_height((int)npx), nh = nlh * nl, lb = bare ? h - 24 : h - nh - 18 - 12, lbw = w * (bare ? 0.5f : 0.66f), lbh = lb * (bare ? 0.5f : 0.62f);
   float asp; GLuint t = art[0] ? (bare ? img_get(art, (int)(UF_AW * 0.5f), (int)((UF_SH - 24) * 0.5f), &asp) : img_get(art, (int)lbw, (int)lbh, &asp)) : 0; /* (in the unit: the logo asked for at the open art's size whatever the unit's width now, one picture while it opens) */
@@ -1602,7 +1602,7 @@ static void row_draw0(Board *b, Row *r, int ri, float y, int near, float rowA) {
   if (ta < 1) gfx_opacity_push(ta);
   if (ovNoTitle) ;
   else if (ly) text_draw(T(r->title), rtl ? SB_W - 48 : 48, y + BL(tpx_f(r)) - BL(title_px(r)), title_px(r), 700, WHITE_A(255), -0.3f, SB_W - 96 - (ly == LY_CINEMA ? 150 : 0), rtl ? ALIGN_RIGHT : ALIGN_LEFT); /* (its baseline where the layout sets it; Cinema: its place among the rows at the line's far end) */
-  else if (!r->grid) text_draw(T(r->title), rtl ? SB_W - 52 : 52, y + 18 * GK(r), title_px(r), 700, RGB(0xe9, 0xe9, 0xee), -0.3f, SB_W - 104, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+  else if (!r->grid) text_draw(T(r->title), rtl ? SB_W - 52 : 52, y + 18 * GK(r), title_px(r), 700, RGB(0xee, 0xea, 0xde), -0.3f, SB_W - 104, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   if (ta < 1) gfx_opacity_pop();
   float cy = ly ? y + cards_dy(r) + (ly == LY_CINEMA && r->round ? (CI_H - CI_RD) / 2 * RK(r) : 0) : r->grid ? y + 18 : y + 18 * GK(r) + lh + 26 * GK(r), step = step_of(r), off = r->off.v, cw = card_w(r), ch = card_h(r); /* (Cinema's badges: in the middle of its shelf) */
   int i0 = (int)(off / step) - 1, i1 = (int)((off + SB_W - 48) / step) + 1; if (i0 < 0) i0 = 0; if (i1 > r->items.n - 1) i1 = r->items.n - 1;
@@ -1637,7 +1637,7 @@ static void row_draw0(Board *b, Row *r, int ri, float y, int near, float rowA) {
     int hold; const CardPrep *cp = row_prep(r, ti, 1, &hold, NULL);
     if (tk < 0.999f) { gfx_opacity_push(1 - tk); card_at(r, &r->items.items[ti], cp, rtl ? gx + gw - cw : gx, cy, cw, ch, 1, active && r->col == ti, 0); gfx_opacity_pop(); } /* the poster fades as the card opens on its picture */
     gfx_shadow(gx, gy + 18, gw, gh, cr, 44, BLACK_A((int)(120 * tk))); /* (lifted a little off the row) */
-    if (btr_card_closing()) { float va = (tk - 0.72f) / 0.28f; va = va < 0 ? 0 : va; gfx_rrect(gx, gy, gw, gh, cr, RGBA(18, 17, 26, (int)(240 * tk))); if (va > 0.001f) gfx_hole(gx, gy, gw, gh, cr, va); /* closing: the picture leaves at once (it can't follow a card that moves), dark glass closing into the poster */
+    if (btr_card_closing()) { float va = (tk - 0.72f) / 0.28f; va = va < 0 ? 0 : va; gfx_rrect(gx, gy, gw, gh, cr, RGBA(0x15, 0x12, 0x10, (int)(240 * tk))); if (va > 0.001f) gfx_hole(gx, gy, gw, gh, cr, va); /* closing: the picture leaves at once (it can't follow a card that moves), dark glass closing into the poster */
       if (tk < 0.999f) { gfx_opacity_push(1 - tk); card_at(r, &r->items.items[ti], cp, rtl ? gx + gw - cw : gx, cy, cw, ch, 1, active && r->col == ti, 0); gfx_opacity_pop(); } }
     else gfx_hole(gx, gy, gw, gh, cr, tk); /* the video plane, placed at the full card, shows through */
     gfx_ring(gx, gy, gw, gh, cr, 1.5f, WHITE_A((int)(70 * tk)));
@@ -1770,11 +1770,11 @@ enum { C_LAYOUT, C_COLOUR, C_TRAILERS, C_ROWS, C_SPOILERS, C_CLOCK, C_SAVER, C_A
    next title's in about half a second (a channel, or a title whose colours are still worked out: the accent as it is) */
 static float ltK; /* (the glow as last drawn: the top bar's glass bakes it in, board_glass_under) */
 static uint32_t lay_theme(Board *b) {
-  static uint32_t want = 0xff3a3550u; static double at; static unsigned fr = ~0u; if (fr == gfx_frame()) return ltNow; fr = gfx_frame(); /* (asked more than once a frame: moved once) */
+  static uint32_t want = 0xff413832u; static double at; static unsigned fr = ~0u; if (fr == gfx_frame()) return ltNow; fr = gfx_frame(); /* (asked more than once a frame: moved once) */
   const Item *it = b->heroSet ? &b->viewIt : NULL; double t = app_now(); float dt = at > 0 ? (float)(t - at) : 0; at = t; if (dt > 0.1f) dt = 0.1f;
   int dyn = accent_dynamic() && !(b->kind == 0 && ED.on && ED.cat == C_COLOUR); uint32_t c[4], l[4]; /* (the studio's Colour stop: the accent itself, which previews each choice) */
   if (dyn && it && it->id[0] && !live_type(it->type) && strcmp(it->id, LIVE_ALL_ID)) { char pu[512], lu[512];
-    if (accent_tints(it->id, sb_poster_of(it, pu, sizeof pu), sb_logo_of(it, lu, sizeof lu), c, l, NULL) == 1) want = (strcmp(store_get("accent", "logo"), "logo") ? c[0] : l[0]) | 0xff000000u; }
+    if (accent_tints(it->id, sb_poster_of(it, pu, sizeof pu), sb_logo_of(it, lu, sizeof lu), c, l, NULL) == 1) want = (strcmp(store_get("accent", "lisa"), "logo") ? c[0] : l[0]) | 0xff000000u; }
   else want = ACC | 0xff000000u;
   ltNow = col_mix(ltNow, want, fminf(1, dt * (dyn ? 3.5f : 12))); return ltNow; } /* (a chosen accent already fades by itself: followed closely) */
 static void lay_tint(Board *b, float a) {
@@ -1883,7 +1883,7 @@ static void uf_frost_draw(GLuint ft, float ax, float aw, float ux, float uw, flo
     if (pw > 0.5f) { float F = ufPwF > pw ? ufPwF : pw, du = UF_FSPAN / F; gfx_clip_push(ux, cy, pw, uh); gfx_image(ft, ux, cy, pw + R, uh, R, T1, UF_FSPAN * pw / F, 1, -R * du, 0); gfx_clip_pop(); } } }
 /* the unit's plain panel (a channel's, All channels'; a title's while its frost is made, or on a TV without one): the
    theme's colour, deep */
-static uint32_t uf_panel(Board *b) { return col_mix(0xff14151bu, lay_theme(b), 0.15f); }
+static uint32_t uf_panel(Board *b) { return col_mix(0xff181513u, lay_theme(b), 0.15f); }
 /* a picture coming in: since when it has been there (it fades in, UF_ART_T; one already loaded when first asked for is
    there at once) */
 typedef struct { char url[512]; int w; double at; unsigned used; } UfSeen; static UfSeen ufSeen[8];
@@ -1905,7 +1905,7 @@ static int uf_blur_fill(const char *pu, int card, float x, float y, float w, flo
    left in its chip, the line of how far it has been watched */
 static void uf_wide_card(const Item *it, const CardPrep *cp, float X, float cy, float cw, float ch) {
   float s = ch / UF_SH, W = cw / s, H = UF_SH; int rtl = app_rtl(); char bu[512], pu[512]; if (s <= 0.01f) return;
-  gfx_scale_push(s, s, X, cy); gfx_rrect(X, cy, W, H, CARD_R, RGB(0x1c, 0x1f, 0x28));
+  gfx_scale_push(s, s, X, cy); gfx_rrect(X, cy, W, H, CARD_R, RGB(0x23, 0x1e, 0x1b));
   if (uf_land(it, bu, sizeof bu)) { float asp = 0, k = 0; GLuint t = uf_pic(bu, 640, 360, &asp, &k);
     if (k < 1 && cp && cp->art[0] && img_shaped_loaded(cp->art, (int)UF_WW, (int)UF_WH, CARD_R, 1)) { GLuint st = img_get_shaped(cp->art, (int)UF_WW, (int)UF_WH, CARD_R, 1); if (st) art_cover(st, UF_WW / UF_WH, X, cy, W, H, CARD_R, 0.5f, WHITE_A(255)); } /* (as bright as the compact card: the bigger one fades in over it with no dip) */
     if (t && k > 0 && asp > 0) art_cover(t, asp, X, cy, W, H, CARD_R, 0.5f, WHITE_A((int)(255 * k))); }
@@ -1915,7 +1915,7 @@ static void uf_wide_card(const Item *it, const CardPrep *cp, float X, float cy, 
   if (cp && !cp->cat) { float lh = text_line_height(26), gh = 40 + lh + 26; /* (a landscape catalog's card: no name over it, as its compact card: #116) */
     gfx_rrect_v(X, cy + H - gh, W, gh, CARD_R, BLACK_A(0), BLACK_A(224));
     text_draw(cp->lbl, rtl ? X + W - 16 : X + 16, cy + H - 28 - lh, 26, 600, WHITE_A(255), 0, UF_NW - 32, ALIGN_START); /* (one width while the card grows: one picture of its name, made once) */
-    if (cp->left[0]) { float tw = cp->leftW, th = 10 + text_line_height(22), bx = rtl ? X + 12 : X + W - 12 - tw; gfx_rrect(bx, cy + 12, tw, th, 11, RGBA(12, 11, 17, 199)); text_draw(cp->left, bx + 13, cy + 12 + 5, 22, 700, WHITE_A(255), 0.2f, 0, ALIGN_LEFT); }
+    if (cp->left[0]) { float tw = cp->leftW, th = 10 + text_line_height(22), bx = rtl ? X + 12 : X + W - 12 - tw; gfx_rrect(bx, cy + 12, tw, th, 11, RGBA(0x0e, 0x0c, 0x0a, 199)); text_draw(cp->left, bx + 13, cy + 12 + 5, 22, 700, WHITE_A(255), 0.2f, 0, ALIGN_LEFT); }
     if (it->progress > 0) { float bw = W - 32, pw = bw * (it->progress > 1 ? 1 : it->progress); gfx_rrect(X + 16, cy + H - 14 - 6, bw, 6, 3, WHITE_A(61)); if (pw >= 1) gfx_rrect(rtl ? X + 16 + bw - pw : X + 16, cy + H - 14 - 6, pw, 6, 3, col_mix(ACC, 0xffffffffu, 0.2f)); } }
   gfx_scale_pop(); }
 /* a card's corner as drawn now (a badge round, handing over to the grown tile's; a 16:9 card's and a poster's at their size) */
@@ -1978,7 +1978,7 @@ static void uf_unit(Board *b, Row *r, int ri, int ci, float cy, int active) {
     if (sa > 0.003f) { float lx = rtl ? ax + aw - 16 * s : ax + 16 * s; /* its watching status, as its card has it, on the art's foot (there once the art has its width, over a trailer too): the time left (or "Next episode", when it airs) in the card's chip, over the line of how far it has been watched. The line as the grown card has it (16 in, its foot 14 up, 6 high), over the clear art only (368 long: it ends where the art starts melting into the words) */
       if (it->progress > 0) { float pw = 368 * s, lh = 6 * s, ly = cy + uh - 20 * s, px = rtl ? lx - pw : lx, qw = pw * (it->progress > 1 ? 1 : it->progress); gfx_opacity_push(sa); gfx_rrect(px, ly, pw, lh, lh / 2, WHITE_A(77)); if (qw >= 1) gfx_rrect(rtl ? px + pw - qw : px, ly, qw, lh, lh / 2, col_mix(ACC, 0xffffffffu, 0.2f)); gfx_opacity_pop(); }
       if (cp && cp->left[0]) { float tw = cp->leftW, th = 10 + text_line_height(22), by = cy + uh / s - (it->progress > 0 ? 20 + 14 : 16) - th, bx = rtl ? lx - tw : lx; /* (drawn at its own size, scaled with the unit about the art's top leading corner) */
-        gfx_opacity_push(sa); gfx_scale_push(s, s, lx, cy); gfx_rrect(bx, by, tw, th, 11, RGBA(12, 11, 17, 199)); text_draw(cp->left, bx + 13, by + 5, 22, 700, WHITE_A(255), 0.2f, 0, ALIGN_LEFT); gfx_scale_pop(); gfx_opacity_pop(); } } }
+        gfx_opacity_push(sa); gfx_scale_push(s, s, lx, cy); gfx_rrect(bx, by, tw, th, 11, RGBA(0x0e, 0x0c, 0x0a, 199)); text_draw(cp->left, bx + 13, by + 5, 22, 700, WHITE_A(255), 0.2f, 0, ALIGN_LEFT); gfx_scale_pop(); gfx_opacity_pop(); } } }
   if (melt) uf_melt(ax, aw, cy, uh, fw, gap, R, pc, rtl); /* (a channel's side into the panel) */
   gfx_rrect_v(ux, cy, uw, uh * 0.5f, R, WHITE_A(10), WHITE_A(0)); /* (a little light from above, over picture and glass alike: one surface, no step at the seam) */
   /* the words: the title's, once the hero has it (they fade in with it), in the panel from x 724 */
@@ -1992,7 +1992,7 @@ static void uf_unit(Board *b, Row *r, int ri, int ci, float cy, int active) {
       else { float kb = 126 - head_h(b, 470, 80, 52) - 12; if (kb > 56) kb = 56; if (b->kickU[0]) text_draw(b->kickU, tx, cy + kb - BL(22), 22, 700, WHITE_A(190), 2.0f, 470, al); head_draw(b, tx, cy + 126, 470, 80, 52, 1, 1); } /* (on 56, higher over a tall logo) */
       facts_draw(b, &hl->mpL, tx, cy + 174 + nx - BL(24), 24, WHITE_A(225), 470, 0);
       if (all) { int tot = 0, nc = live_catalogs(); for (int c = 0; c < nc; c++) { int n = live_catalog(c, NULL, NULL); if (n > 0) tot += n; } /* All channels: what it is and what is in it, where a title's description stands */
-        int dn = text_wrap_count(T("All your live add-ons, in one place."), 470, 2, 22, 400, 0); text_draw_wrapped(T("All your live add-ons, in one place."), tx, cy + 194 - 4, 470, 2, 22, 400, WHITE_A(205), 0, al, 28);
+        int dn = text_wrap_count(T("Every channel you have, in one place."), 470, 2, 22, 400, 0); text_draw_wrapped(T("Every channel you have, in one place."), tx, cy + 194 - 4, 470, 2, 22, 400, WHITE_A(205), 0, al, 28);
         if (tot > 0) { char nb[16], cb[16], line[160]; snprintf(nb, sizeof nb, "%d", tot); snprintf(cb, sizeof cb, "%d", nc); snprintf(line, sizeof line, "%s  \xc2\xb7  %s", T1("{n} channels", "n", nb), nc == 1 ? T("1 catalog") : T1("{n} catalogs", "n", cb)); text_draw(line, tx, cy + 194 - 4 + (dn > 0 ? dn : 1) * 28 + 12, 22, 500, WHITE_A(160), 0, 470, al); } }
       int pl = play_pill(b);
       float pTop = 360 - 20 - play_h(24); int mxl = pl ? (int)((pTop - 16 - 190) / 28) : 4; if (mxl > 4) mxl = 4; if (mxl < 1) mxl = 1;
@@ -2026,7 +2026,7 @@ static void uf_row_draw(Board *b, Row *r, int ri, float y, int near, float rowA)
     else { if (tile < 1) { if (tile > 0) gfx_opacity_push(1 - tile); ufNameK = 1 - sstep(0, 0.3f, u); card_at(r, &r->items.items[i], cp, X, cy, cw, cw, !hold && near, 0, 0); ufNameK = 1; if (tile > 0) gfx_opacity_pop(); } /* (a live row: the badge, its side the card's width; handing over to the tile as the row grows) */
       if (tile > 0) { const Item *ti = &r->items.items[i]; float tw = UF_SW * RK(r), th = UF_SH * RK(r), ts = ch / th, rr = cw / 2 + (CARD_R - cw / 2) * tile; gfx_opacity_push(tile);
         if (!strcmp(ti->id, LIVE_ALL_ID)) livewall_card(X, cy, cw, ch, rr, -1); /* (no edge of its own: the focus ring is the one outline) */
-        else { gfx_rrect(X, cy, cw, ch, rr, RGB(0x1c, 0x1f, 0x28)); gfx_rrect_v(X, cy, cw, ch * 0.6f, rr, WHITE_A(10), WHITE_A(0)); gfx_scale_push(ts, ts, X + cw / 2, cy); live_tile(ti, X + cw / 2 - tw / 2, cy, tw, th, 3); gfx_scale_pop(); }
+        else { gfx_rrect(X, cy, cw, ch, rr, RGB(0x23, 0x1e, 0x1b)); gfx_rrect_v(X, cy, cw, ch * 0.6f, rr, WHITE_A(10), WHITE_A(0)); gfx_scale_push(ts, ts, X + cw / 2, cy); live_tile(ti, X + cw / 2 - tw / 2, cy, tw, th, 3); gfx_scale_pop(); }
         gfx_opacity_pop(); } } /* (the tile's box at the card's size with the outline's own corner; its logo and name made at the tile's full size, scaled evenly: never squeezed while the row grows, one picture of each whatever the growth) */
     if (ea < 1) gfx_opacity_pop();
     if (active && i == r->col && ED.rest.v <= 0.003f) { float pa = sstep(0, UF_HAND(r), uf_e(r, i)); /* the focused card before its unit is there (the first frames of a move, a held key running along the row): the outline on the card itself, handing over to the unit's as it comes */
@@ -2381,7 +2381,7 @@ static void ov_draw(Board *b, float kk) { int rtl = app_rtl(), h0 = hit_count();
       if (lk > 0.001f) gfx_offset_push(0, -6 * lk);
       if (fk > 0.004f) { /* the selected row: a plate of glass behind it; picked up: brighter, ringed, its shadow under it */
         if (lk > 0.001f) gfx_shadow(px, py + 22 * lk, pw, ph, 28, 50, BLACK_A((int)(180 * lk)));
-        gfx_rrect(px, py, pw, ph, 28, RGBA(36, 34, 50, (int)((150 + 90 * lk) * fk))); gfx_rrect(px, py, pw, ph, 28, WHITE_A((int)((12 + 14 * lk) * fk)));
+        gfx_rrect(px, py, pw, ph, 28, RGBA(0x29, 0x24, 0x20, (int)((150 + 90 * lk) * fk))); gfx_rrect(px, py, pw, ph, 28, WHITE_A((int)((12 + 14 * lk) * fk)));
         gfx_ring(px, py, pw, ph, 28, 2, WHITE_A((int)((60 + 180 * lk) * fk))); }
       float dk = (float)r->dim; if (q >= 0 && q < MAXROWS + 3) { tween_to(&ED.dT[q], r->dim ? 1 : 0, 0.32f, EASE_CSS_EASE); tween_tick(&ED.dT[q], app_dt()); dk = ED.dT[q].v; } /* (hidden or shown: eased, never a jump) */
       float ra = (1 - 0.7f * dk) * (me ? 1 : 1 - 0.5f * lift), n0 = 0.78f - 0.28f * dk, na = (n0 + (1 - n0) * fk) * (me ? 1 : 1 - 0.4f * lift);
@@ -2393,7 +2393,7 @@ static void ov_draw(Board *b, float kk) { int rtl = app_rtl(), h0 = hit_count();
       { float ev = fmaxf(fk, dk), ea = fmaxf(fk, (0.6f + 0.4f * fk) * dk); if (ea > 0.003f) { float ec = rtl ? ox + in + 22 : ox + W - in - 22; gfx_opacity_push(ea * (me ? 1 : 1 - 0.4f * lift));
           float pt = q >= 0 && q < MAXROWS + 3 ? (float)((app_now() - ED.hidAt[q]) / 0.36) : 2, pop = pt >= 0 && pt < 1 ? sinf(pt * 3.14159f) * (1 - pt) : 0, es = 1 + 0.3f * pop; /* (turned: the eye pops) */
           gfx_scale_push(es * (0.85f + 0.15f * ev), es * (0.85f + 0.15f * ev), ec, my);
-          gfx_circle(ec, my, 22, RGBA(18, 19, 25, 220)); gfx_circle(ec, my, 22, WHITE_A((int)(24 + 40 * ek))); if (ek > 0.003f) gfx_ring(ec - 22, my - 22, 44, 44, 22, 2.5f, WHITE_A((int)(255 * ek)));
+          gfx_circle(ec, my, 22, RGBA(0x16, 0x13, 0x11, 220)); gfx_circle(ec, my, 22, WHITE_A((int)(24 + 40 * ek))); if (ek > 0.003f) gfx_ring(ec - 22, my - 22, 44, 44, 22, 2.5f, WHITE_A((int)(255 * ek)));
           if (dk < 0.997f) icon_draw("eye", ec - 12, my - 12, 24, WHITE_A((int)(240 * (1 - dk)))); if (dk > 0.003f) icon_draw("eyeOff", ec - 12, my - 12, 24, WHITE_A((int)(170 * dk))); /* (the one crossing into the other) */
           gfx_scale_pop();
           if (dk > 0.003f) { float so = 14 * (1 - dk); gfx_opacity_push(dk); text_draw(T("Hidden"), rtl ? ec + 22 + 14 - so : ec - 22 - 14 + so, my - text_line_height(22) / 2.0f, 22, 600, WHITE_A(190), 0, 0, rtl ? ALIGN_LEFT : ALIGN_RIGHT); gfx_opacity_pop(); } /* (sliding out from the eye) */
@@ -2527,13 +2527,13 @@ int homeedit_keeps_trailer(int key) { if (!ED.on || ED.arr || ED.confirm || ED.c
 /* the previews: the focused choice shown in place of the kept one (Layout: once the focus has rested 180 ms) */
 static void st_previews(Board *b) {
   static char seenAcc[24], seenClk[8], seenScope[SB_ID]; const char *want = NULL;
-  if (!ED.on) { snprintf(seenAcc, sizeof seenAcc, "%s", store_get("accent", "logo")); snprintf(seenClk, sizeof seenClk, "%s", store_get("clockFormat", "24")); seenScope[0] = 0; return; } /* (closed: the rest of the app's own; closing put the kept values back) */
+  if (!ED.on) { snprintf(seenAcc, sizeof seenAcc, "%s", store_get("accent", "lisa")); snprintf(seenClk, sizeof seenClk, "%s", store_get("clockFormat", "24")); seenScope[0] = 0; return; } /* (closed: the rest of the app's own; closing put the kept values back) */
   if (ED.on && ED.inCard && !ED.confirm && !ED.arr && ED.sel < SL.n) { const SItem *t = &SL.it[ED.sel]; if ((t->kind == IK_OPT || t->kind == IK_SW || t->kind == IK_TILE) && t->val) want = t->val; }
   for (int c = 0; c < NCATS; c++) { if (!CAT_KEY[c]) continue; const char *w = c == ED.cat ? want : NULL;
     if (c == C_LAYOUT && w && app_now() - ED.restAt < 0.18) continue; /* (quick browsing never re-flows Home) */
     store_preview(CAT_KEY[c], w); }
   /* the accent: a swatch at once (0.24 s); the dynamic ones with the colours of the title Home is on */
-  const char *a = store_get("accent", "logo"); const Item *it = focused_of(b); int dyn = ED.on && want && ED.cat == C_COLOUR && accent_dynamic() && it; char sc[SB_ID]; snprintf(sc, sizeof sc, "%s", dyn ? it->id : "");
+  const char *a = store_get("accent", "lisa"); const Item *it = focused_of(b); int dyn = ED.on && want && ED.cat == C_COLOUR && accent_dynamic() && it; char sc[SB_ID]; snprintf(sc, sizeof sc, "%s", dyn ? it->id : "");
   if (strcmp(a, seenAcc) || strcmp(sc, seenScope)) { snprintf(seenAcc, sizeof seenAcc, "%s", a); snprintf(seenScope, sizeof seenScope, "%s", sc);
     if (dyn) { char pu[512], lu[512]; accent_scope(it->id, sb_poster_of(it, pu, sizeof pu), sb_logo_of(it, lu, sizeof lu)); } else accent_scope(NULL, NULL, NULL); }
   const char *cf = store_get("clockFormat", "24"); if (strcmp(cf, seenClk)) { int first = !seenClk[0]; snprintf(seenClk, sizeof seenClk, "%s", cf); if (!first) { app_clock_refresh(); if (ED.on) app_clock_flash(); } } }
@@ -2576,11 +2576,11 @@ static int st_dark_on(uint32_t c) { int R = (c >> 16) & 255, G = (c >> 8) & 255,
    focus lands on it, and a line runs along its foot while the real trailer is still on its way. A dozen quads and one
    or two pictures a tile */
 static void st_mini_art(GLuint t, float asp, float x, float y, float w, float h, float r, float z, float pan, uint32_t tint) {
-  if (!t || asp <= 0) { gfx_rrect_v(x, y, w, h, r, col_alpha(RGB(92, 98, 124), ((tint >> 24) & 255) / 255.0f * (tint & 255) / 255.0f), col_alpha(RGB(40, 42, 58), ((tint >> 24) & 255) / 255.0f * (tint & 255) / 255.0f)); return; } /* (no picture yet: a plain sky) */
+  if (!t || asp <= 0) { gfx_rrect_v(x, y, w, h, r, col_alpha(RGB(0x70, 0x61, 0x56), ((tint >> 24) & 255) / 255.0f * (tint & 255) / 255.0f), col_alpha(RGB(0x31, 0x2a, 0x26), ((tint >> 24) & 255) / 255.0f * (tint & 255) / 255.0f)); return; } /* (no picture yet: a plain sky) */
   float ba = w / h, u0 = 0, v0 = 0, u1 = 1, v1 = 1; if (asp > ba) { float q = ba / asp; u0 = (1 - q) * 0.5f; u1 = u0 + q; } else { float q = asp / ba; v0 = (1 - q) * 0.3f; v1 = v0 + q; }
   float lim = (1 - 1 / z) / 2; pan = clampf(pan, -lim, lim); float cu = (u0 + u1) / 2 + pan * (u1 - u0), cv = (v0 + v1) / 2, hu = (u1 - u0) / 2 / z, hv = (v1 - v0) / 2 / z;
   gfx_image(t, x, y, w, h, r, tint, cu - hu, cv - hv, cu + hu, cv + hv); }
-static void st_mini_bars(float x, float y, float a) { if (a <= 0.01f) return; double t = app_now(); gfx_rrect(x - 4, y - 3, 22, 18, 5, RGBA(12, 11, 17, (int)(170 * a)));
+static void st_mini_bars(float x, float y, float a) { if (a <= 0.01f) return; double t = app_now(); gfx_rrect(x - 4, y - 3, 22, 18, 5, RGBA(0x0e, 0x0c, 0x0a, (int)(170 * a)));
   for (int i = 0; i < 3; i++) { float k = 0.5f + 0.5f * sinf((float)(t * 5.2 + i * 1.9)), bh = 4 + 7 * k; gfx_rrect(x + i * 5, y + 12 - bh, 3, bh, 1.5f, WHITE_A((int)(240 * a))); } }
 static void st_mini(Board *b, const SItem *t, float X, float Y, int uf, int rtl, float a) {
   const Item *it = focused_of(b); char bu[512] = ""; float asp = 0; GLuint bt = 0; if (it && sb_bg_mid(it, bu, sizeof bu)[0] && img_loaded(bu)) bt = img_get(bu, 1280, 720, &asp); /* (only the picture Home already has) */
@@ -2600,7 +2600,7 @@ static void st_mini(Board *b, const SItem *t, float X, float Y, int uf, int rtl,
     st_mini_bars(MX(mw - 30, 13), my + 12, kp * a); }
   else if (uf) { /* Unfold: the unit, its picture playing beside its words; the row's cards after it, a compact row under it */
     gfx_rrect(mx, my, mw, mh, 10, col_alpha(LAY_FLAT | 0xff000000u, a)); gfx_alpha_tex(gfx_radial_tex(), MX(-40, 160), my - 50, 160, 120, col_alpha(lay_theme(b), 0.4f * a));
-    float uw = 112, uh = 36, aw = 62, uy = my + 12; gfx_rrect(MX(8, uw), uy, uw, uh, 5, RGBA(34, 36, 46, (int)(255 * a)));
+    float uw = 112, uh = 36, aw = 62, uy = my + 12; gfx_rrect(MX(8, uw), uy, uw, uh, 5, RGBA(0x29, 0x24, 0x20, (int)(255 * a)));
     gfx_clip_push(MX(8, aw), uy, aw, uh); st_mini_art(bt, asp, MX(8, aw + 5) , uy, aw + 5, uh, 5, z, pan, GREY(150 + 105 * kp)); gfx_clip_pop();
     gfx_rrect(MX(8 + aw + 8, 30), uy + 9, 30, 5, 2.5f, WA(235)); gfx_rrect(MX(8 + aw + 8, 22), uy + 19, 22, 3, 1.5f, WA(130)); gfx_rrect(MX(8 + aw + 8, 26), uy + 26, 26, 3, 1.5f, WA(130));
     gfx_ring_out(MX(8, uw), uy, uw, uh, 5, 1.5f, WA(255));
@@ -2626,11 +2626,11 @@ static void st_item_draw(Board *b, int cat, const SItem *t, float X, float Y, in
   (void)b; int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT; float lx = rtl ? X + t->w - 28 : X + 28, ex = rtl ? X + 28 : X + t->w - 28; /* (lx: the words' start; ex: the far end) */
   uint32_t tc = WHITE_A((int)(240 * a));
   if (t->kind == IK_SW) { const uint32_t *rgb = settings_accent_rgb(t->ci); uint32_t c = rgb[0] | 0xff000000u; gfx_circle(X + 30, Y + 30, 30, col_alpha(c, a));
-    if (kept) icon_draw("check", X + 30 - 15, Y + 30 - 15, 30, st_dark_on(rgb[0]) ? RGBA(20, 20, 28, (int)(230 * a)) : WHITE_A((int)(255 * a))); return; }
+    if (kept) icon_draw("check", X + 30 - 15, Y + 30 - 15, 30, st_dark_on(rgb[0]) ? RGBA(0x18, 0x14, 0x12, (int)(230 * a)) : WHITE_A((int)(255 * a))); return; }
   if (t->kind == IK_TILE) { int uf = style_shown() == LY_UNFOLD; if (uf) kept = !strcmp(t->val, "card"); /* (Unfold: in its unit, whatever is kept for the other layouts) */
     gfx_rrect(X, Y, t->w, t->h, 18, WHITE_A((int)(16 * a))); gfx_ring(X, Y, t->w, t->h, 18, 1, WHITE_A((int)(26 * a)));
     st_mini(b, t, X, Y, uf, rtl, a);
-    if (kept) { float kx = rtl ? X + 12 : X + t->w - 12 - 26; gfx_circle(kx + 13, Y + 12 + 13, 13, RGBA(12, 11, 17, (int)(200 * a))); icon_draw("check", kx + 3, Y + 12 + 3, 20, WHITE_A((int)(255 * a))); }
+    if (kept) { float kx = rtl ? X + 12 : X + t->w - 12 - 26; gfx_circle(kx + 13, Y + 12 + 13, 13, RGBA(0x0e, 0x0c, 0x0a, (int)(200 * a))); icon_draw("check", kx + 3, Y + 12 + 3, 20, WHITE_A((int)(255 * a))); }
     text_draw_wrapped(T(t->lb), X + t->w / 2, Y + t->h + 10 + (30 - text_line_height(24)) / 2.0f, 196, 2, 24, kept ? 700 : 500, WHITE_A((int)((kept ? 240 : 190) * a)), 0, ALIGN_CENTER, 30); return; }
   if (t->kind == IK_ACT && t->act == A_RESET) { text_draw_wrapped(T(t->lb), X + t->w / 2, Y + t->h / 2 - t->nl * ROW_LH / 2 + (ROW_LH - text_line_height(26)) / 2.0f, t->room, t->nl, 26, 600, WHITE_A((int)(170 * a)), 0, ALIGN_CENTER, ROW_LH); return; } /* (Reset Home: a quiet line) */
   float rr = st_rad(t); gfx_rrect(X, Y, t->w, t->h, rr, WHITE_A((int)(14 * a))); gfx_ring(X, Y, t->w, t->h, rr, 1, WHITE_A((int)(24 * a)));
@@ -2639,7 +2639,7 @@ static void st_item_draw(Board *b, int cat, const SItem *t, float X, float Y, in
   text_draw_wrapped(T(t->lb), lx, ty, t->room, t->nl, 26, 500, lc, 0, al, ROW_LH);
   if (t->kind == IK_OPT) { if (kept) icon_draw("check", rtl ? ex : ex - 28, cy - 14, 28, tc); }
   else if (t->kind == IK_SWITCH) { float k = ED.swk.v, sw = 72, sh = 40, sx = rtl ? ex : ex - sw, sy = cy - sh / 2, kx = rtl ? sx + sw - 4 - 32 - (sw - 40) * k : sx + 4 + (sw - 40) * k;
-    gfx_rrect(sx, sy, sw, sh, sh / 2, col_mix(WHITE_A((int)(46 * a)), WHITE_A((int)(235 * a)), k)); gfx_circle(kx + 16, sy + sh / 2, 16, col_mix(WHITE_A((int)(255 * a)), RGBA(22, 22, 30, (int)(255 * a)), k)); }
+    gfx_rrect(sx, sy, sw, sh, sh / 2, col_mix(WHITE_A((int)(46 * a)), WHITE_A((int)(235 * a)), k)); gfx_circle(kx + 16, sy + sh / 2, 16, col_mix(WHITE_A((int)(255 * a)), RGBA(0x1a, 0x16, 0x14, (int)(255 * a)), k)); }
   else if (t->kind == IK_STEP && t->act == 0) { int lv = (int)(home_k() * 100 + 0.5f), mx = scale_max(); char sz[12]; snprintf(sz, sizeof sz, "%d%%", lv); /* Size: − 100% + (right to left: − on the right) */
     float d = rtl ? 1 : -1, px = rtl ? ex : ex - 28, vx = ex + d * (28 + 14 + 42), mxx = rtl ? ex + 28 + 14 + 84 + 14 : ex - 28 - 14 - 84 - 14 - 28, iy = cy - 14;
     icon_draw("plus", px, iy, 28, WHITE_A((int)((lv >= mx ? 70 : 240) * a))); icon_draw("minus", mxx, iy, 28, WHITE_A((int)((lv <= 40 ? 70 : 240) * a)));
@@ -2749,7 +2749,7 @@ static void arr_draw(Board *b, float ak) {
     if (ED.picked) { k1[0] = K_UP; k2[0] = K_DOWN; lb[0] = T("Move"); k1[1] = K_OK; k2[1] = 0; lb[1] = T("Drop"); k1[2] = K_BACK; k2[2] = 0; lb[2] = T("Cancel"); }
     else { k1[0] = K_OK; k2[0] = 0; lb[0] = T("Move"); k1[1] = kE; k2[1] = 0; lb[1] = eh ? T("Show") : T("Hide"); k1[2] = K_BACK; k2[2] = 0; lb[2] = T("Done"); }
     float w[3], tot = 0; for (int i = 0; i < 3; i++) { w[i] = st_hint_w(k2[i], lb[i]); tot += w[i]; } float gap = 56, cw = fmaxf(700, tot + 2 * gap + 80), hx = 960 - cw / 2, hy = 950;
-    gfx_opacity_push(ak); gfx_rrect(hx, hy, cw, 64, 32, RGBA(18, 19, 25, 238)); gfx_ring(hx, hy, cw, 64, 32, 1, WHITE_A(30));
+    gfx_opacity_push(ak); gfx_rrect(hx, hy, cw, 64, 32, RGBA(0x16, 0x13, 0x11, 238)); gfx_ring(hx, hy, cw, 64, 32, 1, WHITE_A(30));
     float x = 960 - (tot + 2 * gap) / 2; for (int i = 0; i < 3; i++) { int ii = rtl ? 2 - i : i; st_hint(x, hy + 32, k1[ii], k2[ii], lb[ii]); x += w[ii] + gap; }
     gfx_opacity_pop(); } }
 static void studio_draw(Board *b) {
@@ -2801,7 +2801,7 @@ static void hd_backdrop(Board *b) { hd_backdrop_of(focused_of(b)); }
 static void hd_backdrop_of(const Item *it) { /* Home's picture behind its rows (Classic: the focused title's, as the app's backdrop shows it) */
   char bu[512]; float asp = 0; GLuint t = it && sb_bg_mid(it, bu, sizeof bu)[0] ? img_get(bu, 1280, 720, &asp) : 0;
   if (t && asp > 0) { float u0, v0, u1, v1; img_cover_uv(asp, SB_W / SB_H, 0, &u0, &v0, &u1, &v1); gfx_image(t, 0, 0, SB_W, SB_H, 0, WHITE_A(255), u0, v0, u1, v1); }
-  gfx_rrect_h(0, 0, SB_W * 0.7f, SB_H, 0, RGBA(12, 11, 17, 235), RGBA(12, 11, 17, 0)); gfx_rrect_v(0, SB_H * 0.45f, SB_W, SB_H * 0.55f, 0, RGBA(12, 11, 17, 0), RGBA(12, 11, 17, 240)); }
+  gfx_rrect_h(0, 0, SB_W * 0.7f, SB_H, 0, RGBA(0x0e, 0x0c, 0x0a, 235), RGBA(0x0e, 0x0c, 0x0a, 0)); gfx_rrect_v(0, SB_H * 0.45f, SB_W, SB_H * 0.55f, 0, RGBA(0x0e, 0x0c, 0x0a, 0), RGBA(0x0e, 0x0c, 0x0a, 240)); }
 /* Home's page in layout st, drawn into t, the real Home put back at once (it is not on screen under Settings): the
    demo's Layout card shows each choice it steps over, as the studio itself does on Home */
 static void hd_snap(Board *b, int st) { hsShown = st; tween_set(&hsA, 1); LS.snap = 1; LS.ciRow = LS.ufRow = -1; for (int i = 0; i < b->n; i++) { b->rows[i].ukSet = 0; slide_row(&b->rows[i]); tween_set(&b->rows[i].off, b->rows[i].off.to); } lay_tick(b, 0); } /* (lay_tick: the layout's own places, Cinema's hero row, Unfold's stage and open card, set at once) */
@@ -2869,7 +2869,7 @@ static float pic_card(const void *owner, int key, const Item *it, float x, float
   if (focused && rect) { rect[0] = x; rect[1] = y; rect[2] = w; rect[3] = h; } return w; }
 static void pic_disc(BoardPic *p) { /* Discover: the spotlight over the picture, its dots and filters, the first lines of the grid */
   const Item *hi = p->hero; int rtl = app_rtl(); float cx = SB_W / 2;
-  gfx_alpha_tex(scrim_tex(), 110, 96, SB_W - 220, 400, RGBA(12, 11, 17, 255));
+  gfx_alpha_tex(scrim_tex(), 110, 96, SB_W - 220, 400, RGBA(0x0e, 0x0c, 0x0a, 255));
   if (hi) { gfx_opacity_push(p->heroA);
     static float tw; static unsigned lg; if (lg != i18n_gen() || tw <= 0) { lg = i18n_gen(); tw = text_width(trending_up(), 25, 800, 5.0f); }
     float ly = TREND_Y + (text_line_height(22) - text_line_height(25)) / 2; text_draw(trending_up(), cx + 9, ly, 25, 800, WHITE_A(236), 5.0f, 0, ALIGN_CENTER);
@@ -2915,7 +2915,7 @@ void board_picture(BoardPic *p) {
   for (int r = 0; r < 2; r++) { int n = r ? p->nposters : p->ncw; if (!n) continue; const Item *items = r ? p->posters : p->cw; int wide = !r, act = r ? !cwOn : cwOn;
     float ra = r ? 1 : 1 - k, cw = wide ? RW_W : RC_W, ch = wide ? RW_H : RC_H, step = cw + RGAP, ry = r ? top + cwH : top, cy = ry + dy, off = act ? p->off : 0;
     if (ra > 0.003f) { gfx_opacity_push(ra);
-      text_draw(r ? p->rowTitle : p->cwTitle, rtl ? SB_W - 52 : 52, ry + 18, 31, 700, RGB(0xe9, 0xe9, 0xee), -0.3f, SB_W - 104, al);
+      text_draw(r ? p->rowTitle : p->cwTitle, rtl ? SB_W - 52 : 52, ry + 18, 31, 700, RGB(0xee, 0xea, 0xde), -0.3f, SB_W - 104, al);
       for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 8; i++) { float cx = 48 + i * step - off; if (cx > SB_W || cx + cw < 0) continue; if (rtl) cx = SB_W - cx - cw;
         int f = act && i == p->col; if (f != pass) continue; /* (the focused card last, over its neighbours as it grows) */
         pic_card(p->owner, r * 100 + i, &items[i % n], cx, cy, cw, ch, wide, f, p->hold, &p->fx); }

@@ -88,7 +88,7 @@ void nerds_draw(void) {
   const float W = 560, LW = 120, PAD = 18, LH = 30; float h = PAD * 2 + 34 + nlines * LH, x = SB_W - 40 - W, y = 104;
   int rtl = app_rtl(); if (rtl) x = 40;
   if (player_open()) { x = rtl ? SB_W - 40 - W : 40; y = 40; } /* (in the player: the free top corner, away from its clock and its trays) */
-  gfx_rrect(x, y, W, h, 18, RGBA(8, 8, 12, 214)); gfx_ring(x, y, W, h, 18, 1, WHITE_A(36));
+  gfx_rrect(x, y, W, h, 18, RGBA(0x0a, 0x08, 0x07, 214)); gfx_ring(x, y, W, h, 18, 1, WHITE_A(36));
   text_draw("STATS FOR NERDS", x + PAD, y + PAD, 17, 800, ACC3, 1.6f, 0, ALIGN_LEFT);
   for (int i = 0; i < nlines; i++) { float ly = y + PAD + 34 + i * LH;
     text_draw(lines[i][0], x + PAD, ly, 19, 600, WHITE_A(140), 0, LW - 8, ALIGN_LEFT);

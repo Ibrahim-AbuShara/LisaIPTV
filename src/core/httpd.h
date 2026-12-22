@@ -33,4 +33,7 @@ void httpd_set_key_handler(int (*fn)(const char *key));
 void httpd_set_trakt_handler(int (*fn)(const char *key));
 /* the torrent server page's Save (core/p2p.c): 1 = an address it takes ("" clears it) */
 void httpd_set_ts_handler(int (*fn)(const char *key));
+/* the IPTV account typed on the phone's sign-in page ("/login"): taken once. seq: the last one taken; the answer is the
+   newest's number, the texts filled when it is newer (seq -1: only the number) */
+int  httpd_login_take(int seq, char *server, size_t serverCap, char *user, size_t userCap, char *pass, size_t passCap);
 #endif

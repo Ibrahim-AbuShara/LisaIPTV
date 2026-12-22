@@ -230,7 +230,7 @@ static int eye_ep(const char **lbl, const char **icon, float *w) {
   *lbl = T(on ? "Mark episode as unwatched" : "Mark episode as watched"); *icon = on ? "eyeOff" : "eye"; *w = text_width(*lbl, 26, 600, 0); return 1; }
 static void eye_toggle(void) { Item ep; if (revpanel_page_episode(&ep)) { sound_play(SND_TOGGLE); lib_toggle_watched(&ep, js_arr(D.meta, "videos")); app_refresh_boards(); detail_refresh_watched(); } else toggle_watched_all(); } /* (in an episode's reviews: that episode) */
 static void btn_act(int kind) {
-  if (kind == B_PLAY) { if (best_on()) play_best(); else { char vid[SB_VID]; if (play_target(vid, sizeof vid)) detail_open_streams(vid); } }
+  if (kind == B_PLAY) { if (best_on()) play_best(); else { char vid[SB_VID]; if (play_target(vid, sizeof vid)) { detail_open_streams(vid); streams_one_plays(); } } }
   else if (kind == B_TRAILER) detail_trailer(D.p.it.type, ID(), mname());
   else if (kind == B_SIMILAR) { DetailParams p; memset(&p, 0, sizeof p); p.it = meta_item(); app_go(SCR_SIM, &p, 0); }
   else if (kind == B_COLL) { DetailParams p; memset(&p, 0, sizeof p); snprintf(p.it.type, sizeof p.it.type, "collection"); snprintf(p.it.id, sizeof p.it.id, "coll:%s", D.collKey); snprintf(p.it.name, sizeof p.it.name, "%s", D.collName); snprintf(p.it.videoId, sizeof p.it.videoId, "%s", ID()); app_go(SCR_SIM, &p, 0); } /* (videoId: the film it was opened from) */
@@ -491,7 +491,7 @@ static const Item *focused(void) {
 static void not_aired(const char *vid);
 static void open_ep(const Item *it) { /* a short OK on an episode (the app's press path): as the key does */
   for (int i = 0; i < D.neps; i++) if (!strcmp(js_str(D.eps[i], "id", ""), it->videoId) && unreleased(D.eps[i])) { not_aired(it->videoId); return; }
-  if (best_on()) play_best_vid(it->videoId); else detail_open_streams(it->videoId); }
+  if (best_on()) play_best_vid(it->videoId); else { detail_open_streams(it->videoId); streams_one_plays(); } }
 static void nudge_btn(int k) { nudge_start(&D.nudge, k); }
 /* OK on an episode that has not aired: its streams open as usual, and where they would say none was found, the first time ever one light line (how many still come before it, its
    date, or that nobody knows yet); after that, just its date */
@@ -539,7 +539,7 @@ static int key_in(int k) {
   if (k == K_RIGHT) D.epIdx = D.epIdx + 1 < D.neps ? D.epIdx + 1 : D.epIdx;
   else if (k == K_LEFT) D.epIdx = D.epIdx > 0 ? D.epIdx - 1 : 0;
   else if (k == K_UP) D.zone = 1;
-  else if (k == K_OK) { if (D.epIdx < D.neps) { const char *v = js_str(D.eps[D.epIdx], "id", ""); if (ep_hidden(D.epIdx)) { spoil_reveal(v); sound_play(SND_TOGGLE); paint(); return 1; } /* a hidden one: OK shows it first */ if (unreleased(D.eps[D.epIdx])) { not_aired(v); return 1; } if (best_on()) { if (!D.epHold) { D.epHold = 1; D.epSwell = 0; D.epHoldAt = app_now(); snprintf(D.epVid, sizeof D.epVid, "%s", v); } } else detail_open_streams(v); return 1; } } /* best stream on: a tap plays it, a hold opens its streams */
+  else if (k == K_OK) { if (D.epIdx < D.neps) { const char *v = js_str(D.eps[D.epIdx], "id", ""); if (ep_hidden(D.epIdx)) { spoil_reveal(v); sound_play(SND_TOGGLE); paint(); return 1; } /* a hidden one: OK shows it first */ if (unreleased(D.eps[D.epIdx])) { not_aired(v); return 1; } if (best_on()) { if (!D.epHold) { D.epHold = 1; D.epSwell = 0; D.epHoldAt = app_now(); snprintf(D.epVid, sizeof D.epVid, "%s", v); } } else { detail_open_streams(v); streams_one_plays(); } return 1; } } /* best stream on: a tap plays it, a hold opens its streams */
   else if ((k == K_YELLOW || k == K_BLUE) && D.epIdx < D.neps) { const Item *fi = focused(); if (fi) { Item it = *fi; sound_play(SND_TOGGLE); lib_toggle_watched(&it, js_arr(D.meta, "videos")); app_refresh_boards(); detail_refresh_watched();
       toast(T(lib_is_marked_watched(&it) ? "Marked as watched" : "Marked as unwatched"), 1800, NULL); } return 1; } /* the yellow or blue key: this episode watched, or not */
   else if (k == K_DOWN && D.epIdx < D.neps) { char im[32]; if (imdb_of(im, sizeof im)[0]) { const Item *fi = focused(); if (fi) { Item it = *fi; sound_focus(); D.pageZone = 2; revpanel_show_page(&it); return 1; } } } /* Down: this episode's reviews, risen into the page as a film's */
@@ -711,7 +711,7 @@ static void draw_ep(int i, float x, float y, int parts) { /* parts: 1 the still 
   if (unrel) { const char *tag = r->tag;
     /* the same dark glass as the episode hint: a small accent dot, then the words, readable on any still */
     float tw = r->tagW, th = 14 + text_line_height(22), tx = app_rtl() ? x + TW - 14 - tw : x + 14, ty0 = y + 14;
-    gfx_shadow(tx, ty0 + 4, tw, th, th / 2, 18, BLACK_A(110)); gfx_rrect(tx, ty0, tw, th, th / 2, RGBA(14, 12, 20, 178)); gfx_rrect_v(tx, ty0, tw, th, th / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(tx, ty0, tw, th, th / 2, 1, WHITE_A(46));
+    gfx_shadow(tx, ty0 + 4, tw, th, th / 2, 18, BLACK_A(110)); gfx_rrect(tx, ty0, tw, th, th / 2, RGBA(0x0f, 0x0d, 0x0c, 178)); gfx_rrect_v(tx, ty0, tw, th, th / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(tx, ty0, tw, th, th / 2, 1, WHITE_A(46));
     gfx_circle(tx + 22, ty0 + th / 2, 5, ACC2); text_draw(tag, tx + 36, ty0 + 7, 22, 600, WHITE_A(245), 0.2f, 0, ALIGN_LEFT); }
   if (w) { float bx = app_rtl() ? x + 12 : x + TW - 12 - 42; gfx_shadow(bx, y + 14, 42, 42, 21, 10, BLACK_A(140)); gfx_circle(bx + 21, y + 12 + 21, 21, acc_a(0.96f)); icon_draw("check", bx + 8, y + 12 + 8, 26, WHITE_A(255)); }
   else if (r->res && D.resPct > 0.01f && D.resPct < 0.97f) { float bw = TW - 28, pw = bw * D.resPct; gfx_rrect(x + 14, y + TH - 13 - 6, bw, 6, 3, WHITE_A(61)); gfx_rrect(app_rtl() ? x + 14 + bw - pw : x + 14, y + TH - 13 - 6, pw, 6, 3, ACC3); } /* inset and rounded */
@@ -737,7 +737,7 @@ static void ep_hint(float x, float y, int rtl) {
   float h = 14 + text_line_height(22), w = tw[0] + (tw[1] - tw[0]) * m + 30, bx = rtl ? x + 16 : x + 589 - 16 - w, by = y + 331 - 30 - h + 6 * (1 - a);
   float br = 0.5f - 0.5f * cosf((float)(t * 6.2832 / 3.6)); /* the breath: 3.6 s, slow */
   gfx_opacity_push(a * (0.9f + 0.1f * br));
-  gfx_shadow(bx, by + 4, w, h, h / 2, 18, BLACK_A(110)); gfx_rrect(bx, by, w, h, h / 2, RGBA(14, 12, 20, 178)); gfx_rrect_v(bx, by, w, h, h / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(bx, by, w, h, h / 2, 1, WHITE_A(46)); /* dark enough to read on any still */
+  gfx_shadow(bx, by + 4, w, h, h / 2, 18, BLACK_A(110)); gfx_rrect(bx, by, w, h, h / 2, RGBA(0x0f, 0x0d, 0x0c, 178)); gfx_rrect_v(bx, by, w, h, h / 2, WHITE_A(26), WHITE_A(6)); gfx_ring(bx, by, w, h, h / 2, 1, WHITE_A(46)); /* dark enough to read on any still */
   { float sp = (float)fmod(t, 5.0) / 1.4f; if (sp < 1) { float sx = bx - 40 + (w + 80) * sp; gfx_clip_push(bx, by, w, h); gfx_rrect_h(sx - 30, by, 30, h, 0, WHITE_A(0), WHITE_A(22)); gfx_rrect_h(sx, by, 30, h, 0, WHITE_A(22), WHITE_A(0)); gfx_clip_pop(); } } /* the sheen: every 5 s */
   gfx_clip_push(bx, by, w, h);
   if (m < 0.999f) { gfx_opacity_push(1 - m); float bob = 3.5f * sinf((float)(t * 6.2832 / 1.4)); icon_draw("k_down", bx + 14, by + h / 2 - 11 + bob, 22, WHITE_A(255)); /* the arrow: a soft bob downwards, 1.4 s */
@@ -751,7 +751,7 @@ static void ep_hint(float x, float y, int rtl) {
 static void face_wait(float cx, float cy) { ph_circle(cx, cy, 62); }
 /* no photo anywhere: a quiet silhouette */
 static void face_none(float x, float y) {
-  gfx_circle(x + 62, y + 62, 62, RGB(0x24, 0x21, 0x2e)); gfx_circle(x + 62, y + 48, 21, WHITE_A(41));
+  gfx_circle(x + 62, y + 62, 62, RGB(0x28, 0x23, 0x1f)); gfx_circle(x + 62, y + 48, 21, WHITE_A(41));
   gfx_clip_push(x, y, 124, 112); gfx_rrect(x + 22, y + 78, 80, 70, 40, WHITE_A(41)); gfx_clip_pop();
 }
 static float OUTK; /* Back: how far the page is through leaving (0 while it is the page) */

@@ -34,8 +34,7 @@ const char *sb_auth_key(void);
 const char *sb_user_email(void);
 const char *sb_user_id(void);
 typedef void (*SbCb)(int ok, const char *err, void *ud);
-void sb_login(const char *email, const char *password, SbCb cb, void *ud);
-void sb_finish_login(const char *authKey, SbCb cb, void *ud);   /* QR sign-in: fetches the user */
+void sb_login(const char *server, const char *user, const char *password, SbCb cb, void *ud); /* an IPTV (Xtream Codes) account: tried on its server, then kept on this TV */
 void sb_logout(void);
 int  sb_session_check(const cJSON *answer); /* an API answer saying the session no longer exists: signed out here (data kept); 1 when it said so */
 int  sb_session_gone_take(void);           /* 1 once after the session was found gone: the app opens the sign-in */
@@ -54,6 +53,7 @@ void sb_addon_key(const cJSON *addon, char *out, size_t cap);  /* its manifest i
 
 /* ---- catalogs ---- */
 int  sb_home_defs(CatalogDef *out, int max);
+int  sb_live_defs(CatalogDef *out, int max);   /* the live catalogs alone, all of them */
 int  sb_disc_defs(CatalogDef *out, int max);
 int  sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre); /* Discover filtered: type "" / movie / series, genre "" for any */
 int  sb_disc_genres(char (*out)[48], int max, const char *type); /* the genres the installed catalogs of that type offer */

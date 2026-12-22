@@ -3,6 +3,7 @@
 #include "core/app.h"
 #include "ui/gfx.h"
 extern Screen loginScreen;
+void login_paste(const char *s); /* the clipboard, into the focused field */
 /* "Signed in! Loading…" and its running line (since: when it started), at opacity a: the sign-in's last step, and the start screen's look right after it */
 void login_loading_draw(double since, float a);
 void login_glows_draw(void); /* the sign-in's two glows, where they are now */

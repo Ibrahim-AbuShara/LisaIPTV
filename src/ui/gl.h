@@ -4,7 +4,13 @@
 #define SB_GL_H
 #if defined(SB_MAC)
 #  define GL_SILENCE_DEPRECATION 1
-#  include <OpenGL/gl.h>
+#  if defined(SB_LINUX)
+#    define GL_GLEXT_PROTOTYPES 1
+#    include <GL/gl.h>
+#    include <GL/glext.h>
+#  else
+#    include <OpenGL/gl.h>
+#  endif
 #  define SB_GLSL_PRECISION ""
 #else
 #  include <GLES2/gl2.h>

@@ -35,7 +35,13 @@ int plat_map_key(const SDL_KeyboardEvent *e) {
     default: return K_NONE;
   }
 }
-const char *plat_device_name(void) { return "Mac preview"; }
+const char *plat_device_name(void) { 
+#ifdef SB_LINUX
+  return "Linux preview";
+#else
+  return "Mac preview";
+#endif
+ }
 
 int plat_text_input(void) { return getenv("SB_NO_TEXTINPUT") ? 0 : 1; } /* SB_NO_TEXTINPUT=1: preview the TV's own keyboard */
 

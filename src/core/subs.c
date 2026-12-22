@@ -5,6 +5,7 @@
 #include "core/net.h"
 #include "core/json.h"
 #include "core/addons.h"
+#include "core/iptv.h"
 #include "core/stremio.h"
 #include <zlib.h>
 #include <strings.h>
@@ -211,7 +212,8 @@ void subs_load(const char *url, void (*cb)(int status, Cue *cues, int n, void *u
 
 /* ---- the OpenSubtitles hash: the size plus the 64-bit little-endian words of the first and the last 64 KB ---- */
 int subs_os_hash(const char *url, double *size, char out[17]) {
-  out[0] = 0; NetRange *r = net_range_new(); if (!r) return 0; unsigned char *a = NULL, *b = NULL; long ga = 0, gb = 0; long long tot = -1; int st, ok = 0;
+  out[0] = 0; if (iptv_one_connection() && iptv_is_stream(url)) return 0; /* (the account's one connection is the player's) */
+  NetRange *r = net_range_new(); if (!r) return 0; unsigned char *a = NULL, *b = NULL; long ga = 0, gb = 0; long long tot = -1; int st, ok = 0;
   if (net_range_get(r, url, 0, 65536, &a, &ga, &tot, &st, 8000) == NR_OK && ga == 65536) {
     if (tot <= 0 && *size > 0) tot = (long long)*size;
     if (tot >= 131072 && net_range_get(r, url, tot - 65536, 65536, &b, &gb, NULL, &st, 8000) == NR_OK && gb == 65536) {
@@ -255,6 +257,7 @@ static void on_list(int st, const unsigned char *b, size_t n, void *ud) {
 void subs_list(const char *type, const char *vid, void (*cb)(SubEntry *, int, int, void *), void *ud) {
   char t[96], enc[400], url[600]; addon_urlenc(type, t, sizeof t); addon_urlenc(vid, enc, sizeof enc);
   snprintf(url, sizeof url, "https://opensubtitles-v3.strem.io/subtitles/%s/%s.json", t, enc);
+  if (!sb_is_imdb(vid)) { cb(NULL, 0, 1, ud); return; } /* (the list goes by IMDb id: a provider's own number says nothing there, and is not its business) */
   ListReq *r = malloc(sizeof *r); r->cb = cb; r->ud = ud; SubJob *j = calloc(1, sizeof *j); j->url = strdup(url); j->list = 1; j->os = 1; j->ud = r; job_start(j);
 }
 

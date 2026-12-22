@@ -129,7 +129,7 @@ void lpk_draw(const char *id, const char *logo, float x, float y, float W, float
     if (!have) { static char pu[512]; static uint32_t pc[2]; static int pok; if (logo && strcmp(pu, logo)) { snprintf(pu, sizeof pu, "%s", logo); pok = 0; }
       if (!pok && logo && *logo) { Palette pp; int r = img_palette(logo, 64, 64, 1, &pp); if (r) { pok = 1; const Swatch *sv = pp.vibrant.ok ? &pp.vibrant : pp.muted.ok ? &pp.muted : NULL, *sd = pp.dark.ok ? &pp.dark : pp.darkMuted.ok ? &pp.darkMuted : sv;
           pc[0] = sv ? hsl2rgb(sv->h, fminf(sv->s, 0.8f), 0.45f) : RGB(90, 80, 140); pc[1] = sd ? hsl2rgb(sd->h, fminf(sd->s, 0.8f), 0.32f) : pc[0]; } }
-      e[0] = e[1] = pok ? pc[0] : RGB(90, 80, 140); e[2] = e[3] = pok ? pc[1] : RGB(60, 52, 100); }
+      e[0] = e[1] = pok ? pc[0] : RGB(90, 80, 140); e[2] = e[3] = pok ? pc[1] : RGB(0x43, 0x3a, 0x34); }
     float sp = seeded ? fminf(1, app_dt() * 3.5f) : 1; seeded = 1;
     for (int i = 0; i < 4; i++) { float t[3] = { (float)((e[i] >> 16) & 255), (float)((e[i] >> 8) & 255), (float)(e[i] & 255) }; for (int c = 0; c < 3; c++) cur[i][c] += (t[c] - cur[i][c]) * sp; }
     float gk = a * v * (have ? 1.0f : 0.45f), cx = x + W / 2, cy = y + H / 2; /* (only with the picture up: never a logo's colour on trust) */
@@ -152,7 +152,7 @@ void lpk_draw(const char *id, const char *logo, float x, float y, float W, float
   if (K.handed) return; /* (handed to the player: its window, its corners and its ring are the player's now) */
   lks = 1; /* the logo lies under the picture always: a picture fading out shows it, one fading in covers it (a crossfade, never a dip) */
   float xf = (float)((now - dAt) / 0.35); xf = xf < 0 ? 0 : xf > 1 ? 1 : xf; xf = xf * xf * (3 - 2 * xf); /* a move: the last channel's logo fades out as this one's fades in */
-  if (!flush) { gfx_rrect(x, y, W, H, R, RGBA(8, 8, 11, (int)(255 * a)));
+  if (!flush) { gfx_rrect(x, y, W, H, R, RGBA(0x09, 0x08, 0x07, (int)(255 * a)));
   gfx_rrect_v(x, y, W, H, R, col_alpha(top | 0xff000000u, a), col_alpha(bot | 0xff000000u, a)); }
   if (!flush && (lks > 0.003f || pVis * (1 - xf) > 0.003f) ) for (int w = 0; w < 2; w++) { /* no picture up: the channel's logo, breathing softly (the last one going as it comes) */
     const char *lu = w ? dLogo : pLogo; float lka = w ? xf * lks : (1 - xf) * pVis; if (lka <= 0.003f || !lu[0]) continue; /* the last one only as it was seen, this one as the picture lets it */
@@ -163,7 +163,7 @@ void lpk_draw(const char *id, const char *logo, float x, float y, float W, float
   { static float ok; int off = id && (live_reach(id) < 0 || (mine && K.failed)); ok += ((off ? 1.f : 0.f) - ok) * fminf(1, app_dt() * 6); /* off air: said in the box too, under the logo */
     if (ok > 0.003f && !flush) { gfx_opacity_push(a * ok); const float is = 40; float tw = text_width(T("Off air"), 24, 700, 0.3f), tot = is + 12 + tw, ox = x + W / 2 - tot / 2, oy = y + H * 0.78f;
       uint32_t g = WHITE_A(170); icon_draw("wn_live", ox, oy - is / 2, is, g);
-      for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ox + 5 + (is - 10) * t, oy + is / 2 - 5 - (is - 10) * t, 3.6f, RGB(12, 11, 17)); }
+      for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ox + 5 + (is - 10) * t, oy + is / 2 - 5 - (is - 10) * t, 3.6f, RGB(0x0e, 0x0c, 0x0a)); }
       for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ox + 5 + (is - 10) * t, oy + is / 2 - 5 - (is - 10) * t, 1.7f, g); }
       text_draw(T("Off air"), ox + is + 12, oy - text_line_height(24) / 2, 24, 700, WHITE_A(200), 0.3f, 0, ALIGN_LEFT); gfx_opacity_pop(); } }
   if (v > 0.003f) gfx_hole(x, y, W, H, R, v); /* the video plane shows through, under the window (the Mac preview: its picture, drawn there) */

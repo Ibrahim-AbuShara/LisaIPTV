@@ -80,7 +80,7 @@ static void draw(void) {
     if (Q.sub[0]) text_draw_wrapped(Q.sub, cx, yy, w, 6, 24, 400, WHITE_A(199), 0, ALIGN_CENTER, p_lh());
     yy += Q.subLines * p_lh() + 26;
     float qx = cx - 140;
-    if (!Q.url[0] || !qr_draw(Q.url, qx, yy, 280, 18, 10)) { gfx_rrect(qx, yy, 280, 280, 18, WHITE_A(255)); text_draw_wrapped(T("No internet connection"), cx, yy + 140 - text_line_height(24), 240, 2, 24, 600, RGB(0x16, 0x14, 0x1d), 0, ALIGN_CENTER, p_lh()); }
+    if (!Q.url[0] || !qr_draw(Q.url, qx, yy, 280, 18, 10)) { gfx_rrect(qx, yy, 280, 280, 18, WHITE_A(255)); text_draw_wrapped(T("No internet connection"), cx, yy + 140 - text_line_height(24), 240, 2, 24, 600, RGB(0x18, 0x15, 0x13), 0, ALIGN_CENTER, p_lh()); }
     yy += 280;
     { const char *cl = T("Close"); float kw = 38 + 10 + text_width(cl, 22, 600, 0); key_hint(cx - kw / 2, yy + 18 + 19, K_OK, cl, WHITE_A(209), 0); }
   } else {
@@ -89,7 +89,7 @@ static void draw(void) {
     yy += Q.subLines * p_lh() + 28;
     float qx = cx - 140;
     if (!Q.url[0] || !qr_draw(Q.url, qx, yy, 280, 18, 10)) { /* no network address: said in the code's place */
-      gfx_rrect(qx, yy, 280, 280, 18, WHITE_A(255)); text_draw_wrapped(T("No internet connection"), cx, yy + 140 - text_line_height(24), 240, 2, 24, 600, RGB(0x16, 0x14, 0x1d), 0, ALIGN_CENTER, p_lh()); }
+      gfx_rrect(qx, yy, 280, 280, 18, WHITE_A(255)); text_draw_wrapped(T("No internet connection"), cx, yy + 140 - text_line_height(24), 240, 2, 24, 600, RGB(0x18, 0x15, 0x13), 0, ALIGN_CENTER, p_lh()); }
     yy += 280;
     if (Q.shown[0]) text_draw(Q.shown, cx, yy + 18, 23, 400, WHITE_A(191), 0, w, ALIGN_CENTER); yy += 18 + text_line_height(23);
     { const char *cl = T("Close"); float kw = 38 + 10 + text_width(cl, 22, 600, 0); key_hint(cx - kw / 2, yy + 18 + 19, K_OK, cl, WHITE_A(209), 0); } /* the way out: the remote's OK */

@@ -147,7 +147,7 @@ static int cmp_name(const void *a, const void *b) { return strcmp((const char *)
 static void fb_init(void) {
   const char *dir = getenv("SB_FONTDIR"); /* development: another folder laid out like the TV's */
   int exact = 0;
-#ifdef SB_MAC
+#if defined(SB_MAC) && !defined(SB_LINUX)
   if (!dir) { dir = "/System/Library/Fonts"; exact = 1; }
 #endif
   if (!dir) dir = "/usr/share/fonts";

@@ -2,6 +2,7 @@
 # The formatting is rough and I'm not going to bother. Pull requests that fix it are welcome; complaints without one help neither me nor the end user.
 # Builds Stremio Origin (native) for one target:
 #   tools/build.sh mac            -> build/mac/stremioorigin        (the Mac preview, SDL2 + OpenGL 2.1)
+#   tools/build.sh linux          -> build/linux/stremioorigin      (the same preview on Linux, no picture; tools/docker)
 #   tools/build.sh webos          -> build/webos/stremioorigin      (LG webOS, ARMv7, SDL2 + GLES2)
 #   tools/build.sh mac --run      -> build and start it
 # Third-party code (FreeType, HarfBuzz, FriBidi, cJSON, stb) is compiled once per target into
@@ -23,6 +24,11 @@ case "$TARGET" in
     TFLAGS="-DSB_MAC=1 -I$MACSDL/include -I$MACSDL/include/SDL2"
     LIBS="$($MACSDL/bin/sdl2-config --static-libs) -Wl,-framework,OpenGL -Wl,-framework,AVFoundation -Wl,-framework,CoreMedia -Wl,-framework,CoreVideo -Wl,-framework,Foundation -Wl,-framework,QuartzCore -lcurl -liconv -lz"   # (AVFoundation: the preview plays the streams)
     PLAT=mac ;;
+  linux)
+    CC="gcc"; CXX="g++"; AR="ar"; WEBPCC="gcc"
+    TFLAGS="-DSB_MAC=1 -DSB_LINUX=1 -Wno-misleading-indentation -D_FILE_OFFSET_BITS=64 $(sdl2-config --cflags)"
+    LIBS="$(sdl2-config --libs) -lGL -lcurl -lz -ldl -lpthread -lm"
+    PLAT=linux ;;
   webos)
     CC="$ZIG cc -target arm-linux-gnueabi.2.12 -mcpu=cortex_a9 -mfloat-abi=softfp"
     WEBPCC="$ZIG cc -target arm-linux-gnueabi.2.12 -mcpu=cortex_a9-neon -mfloat-abi=softfp"   # libwebp's NEON paths break this compiler's backend: plain C there
@@ -36,7 +42,7 @@ esac
 OPT="-O2 -fno-strict-aliasing -ffunction-sections -fdata-sections"
 if [ -n "${SB_FP:-}" ]; then OPT="$OPT -fno-omit-frame-pointer -marm"; fi  # SB_FP=1: frame pointers for the profiler
 if [ -n "${SB_ASAN:-}" ]; then OPT="-O1 -g -fsanitize=address -fno-omit-frame-pointer"; B="$B-asan"; mkdir -p "$B/tp" "$B/obj"; fi  # SB_ASAN=1 tools/build.sh mac: a sanitizer build in build/mac-asan
-APPID="${APPID:-tv.stremioorigin.app}"
+APPID="${APPID:-tv.lisaiptv.app}"
 CFLAGS="$OPT -std=c11 -D_GNU_SOURCE -DSB_APP_ID=\"$APPID\" -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers $TFLAGS -I$ROOT/src -I$TP/freetype/include -I$TP/harfbuzz/src -I$TP/fribidi/lib -I$TP/config/fribidi -I$TP/cjson -I$TP/stb -I$TP/qrcodegen -I$TP/webp -I$TP/crypto -I$TP/libass"
 
 # ---- built-in keys ------------------------------------------------------------------------
@@ -109,6 +115,7 @@ if [ ! -f "$B/tp/libtp.a" ]; then
   $CC $TPQ -c "$TP/cjson/cJSON.c" -o "$B/tp/cJSON.o"
   $CC $TPQ -c "$TP/qrcodegen/qrcodegen.c" -o "$B/tp/qrcodegen.o"
   for f in "$TP"/webp/src/dec/*.c "$TP"/webp/src/dsp/*.c "$TP"/webp/src/utils/*.c; do   # libwebp, decoder only
+    if [ "$TARGET" = linux ]; then case "$(basename "$f")" in *_sse*) $WEBPCC $TPQ -msse4.1 -DWEBP_REDUCE_CSP -I$TP/webp -c "$f" -o "$B/tp/webp_$(basename "${f%.c}").o"; continue;; esac; fi   # (an x86 host: libwebp asks for them)
     case "$(basename "$f")" in *enc*|*writer*|*quant_levels_utils*|*_sse*|*_msa*|*_mips*) continue;; esac
     $WEBPCC $TPQ -DWEBP_REDUCE_CSP -I$TP/webp -c "$f" -o "$B/tp/webp_$(basename "${f%.c}").o"
   done
@@ -127,22 +134,27 @@ fi
 
 # ---- the app -------------------------------------------------------------------------------
 echo "== app ($TARGET)"
-OBJS=()
+NEWH="$(find "$ROOT/src" -name '*.h' -print0 | xargs -0 ls -t | head -1)"   # the newest header: one newer than an object builds it again
+OBJS=(); JOBS="${JOBS:-$( (nproc || sysctl -n hw.ncpu) 2>/dev/null | head -1)}"; JOBS="${JOBS:-4}"
+SHARED=(); if [ "$TARGET" = linux ]; then SHARED=("$ROOT/src/platform/mac/plat_mac.c" "$ROOT/src/platform/mac/video_mac.c"); fi   # (the Linux preview is the Mac's, but for its picture)
 STAMP="$B/obj/.appid"; if [ "$(cat "$STAMP" 2>/dev/null)" != "$APPID" ]; then rm -f "$B"/obj/*.o; echo "$APPID" > "$STAMP"; fi
 for f in "$TP"/crypto/*.c; do   # SHA-256, AES, GCM, PBKDF2 (log sharing): small, built beside the app rather than into libtp.a
   o="$B/tp/crypto_$(basename "${f%.c}").o"; if [ ! -f "$o" ] || [ "$f" -nt "$o" ]; then $CC -w $OPT -I$TP/crypto -c "$f" -o "$o"; fi; OBJS+=("$o")
 done
-for f in "$ROOT"/src/core/*.c "$ROOT"/src/ui/*.c "$ROOT"/src/screens/*.c "$ROOT"/src/platform/$PLAT/*.c "$ROOT"/src/platform/$PLAT/*.m "$ROOT"/src/main.c; do   # (*.m: the Mac preview's Objective-C, none elsewhere)
+for f in "$ROOT"/src/core/*.c "$ROOT"/src/ui/*.c "$ROOT"/src/screens/*.c "$ROOT"/src/platform/$PLAT/*.c "$ROOT"/src/platform/$PLAT/*.m "${SHARED[@]+"${SHARED[@]}"}" "$ROOT"/src/main.c; do   # (*.m: the Mac preview's Objective-C, none elsewhere)
   [ -f "$f" ] || continue
   o="$B/obj/$(echo "${f#$ROOT/src/}" | tr / _).o"
-  if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ -n "$(find "$ROOT/src" -name '*.h' -newer "$o" | head -1)" ] || [ "$B/sbkeys.h" -nt "$o" ] || [ "$B/sbxk.h" -nt "$o" ]; then
-    case "$f" in *.m) $CC $CFLAGS -fobjc-arc -c "$f" -o "$o" ;;
+  if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$NEWH" -nt "$o" ] || [ "$B/sbkeys.h" -nt "$o" ] || [ "$B/sbxk.h" -nt "$o" ]; then
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n || exit 1; done
+    ( case "$f" in *.m) $CC $CFLAGS -fobjc-arc -c "$f" -o "$o" ;;
       */core/sbx.c) $CC $CFLAGS -fstack-protector-strong -fvisibility=hidden -c "$f" -o "$o" ;;   # (the account codec: the compiler's hardening on its own file, the rest of the app as it was)
-      *) $CC $CFLAGS -c "$f" -o "$o" ;; esac
+      *) $CC $CFLAGS -c "$f" -o "$o" ;; esac ) &
   fi
   OBJS+=("$o")
 done
-if [ "$TARGET" = mac ]; then
+while [ -n "$(jobs -rp)" ]; do wait -n || exit 1; done; wait
+for o in "${OBJS[@]}"; do [ -f "$o" ] || { echo "not built: $o"; exit 1; }; done
+if [ "$TARGET" = mac ] || [ "$TARGET" = linux ]; then
   $CXX $OPT -o "$B/stremioorigin" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS
 else
   $CXX $OPT -Wl,--gc-sections -Wl,-T,"$ROOT/tools/webos-relocs.ld" -o "$B/stremioorigin.dbg" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS   # symbols kept: crash addresses resolve against it

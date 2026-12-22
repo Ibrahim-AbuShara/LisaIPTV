@@ -309,11 +309,11 @@ static void st_item_draw(const SItem *t, int i, float X, float Y, int rtl, float
   if (t->kind == IK_HEAD) { text_draw_wrapped(T(t->lb), rtl ? X + t->w : X, Y, t->w, t->nl, 24, 500, WHITE_A((int)(170 * a)), 0, al, 30); return; }
   if (t->kind == IK_SW) { uint32_t c = 0xff000000u | (unsigned)strtoul(t->val + 1, NULL, 16); float cx = X + t->w / 2, cy = Y + t->h / 2;
     gfx_circle(cx, cy, t->w / 2, col_alpha(c, a)); gfx_ring(X, Y, t->w, t->h, t->w / 2, 1.5f, WHITE_A((int)(70 * a))); /* (a thin edge: black shows on the dark glass) */
-    if (kept) icon_draw("check", cx - 12, cy - 12, 24, dark_on(c) ? RGBA(20, 20, 28, (int)(235 * a)) : WHITE_A((int)(255 * a)));
+    if (kept) icon_draw("check", cx - 12, cy - 12, 24, dark_on(c) ? RGBA(0x18, 0x14, 0x12, (int)(235 * a)) : WHITE_A((int)(255 * a)));
     if (live) hr_add(X - 8, Y - 8, t->w + 16, t->h + 16, H_ITEM, i); return; }
   if (t->kind == IK_CHIP) { float rr = t->h / 2; gfx_rrect(X, Y, t->w, t->h, rr, WHITE_A((int)((kept ? 38 : 14) * a))); gfx_ring(X, Y, t->w, t->h, rr, 1, WHITE_A((int)((kept ? 60 : 24) * a)));
     text_draw(T(t->lb), X + t->w / 2, Y + t->h / 2 - text_line_height(t->px) / 2.0f, t->px, kept ? 700 : 500, WHITE_A((int)((kept ? 255 : 215) * a)), 0, 0, ALIGN_CENTER);
-    if (kept) { float kx = rtl ? X - 4 : X + t->w - 18; gfx_circle(kx + 11, Y + 5, 11, RGBA(236, 236, 244, (int)(255 * a))); icon_draw("check", kx + 3, Y - 3, 16, RGBA(18, 17, 26, (int)(255 * a))); } /* the kept one: its tick on its corner */
+    if (kept) { float kx = rtl ? X - 4 : X + t->w - 18; gfx_circle(kx + 11, Y + 5, 11, RGBA(0xf2, 0xed, 0xe1, (int)(255 * a))); icon_draw("check", kx + 3, Y - 3, 16, RGBA(0x15, 0x12, 0x10, (int)(255 * a))); } /* the kept one: its tick on its corner */
     if (live) hr_add(X, Y, t->w, t->h, H_ITEM, i); return; }
   float rr = st_rad(t); gfx_rrect(X, Y, t->w, t->h, rr, WHITE_A((int)(14 * a))); gfx_ring(X, Y, t->w, t->h, rr, 1, WHITE_A((int)(24 * a)));
   float ty = t->stack ? Y + 14 + (ROW_LH - text_line_height(t->px)) / 2.0f : Y + t->h / 2 - t->nl * ROW_LH / 2 + (ROW_LH - text_line_height(t->px)) / 2.0f, cy = t->stack ? Y + t->h - 36 : Y + t->h / 2; /* (a control under its words when they don't fit side by side) */
@@ -322,7 +322,7 @@ static void st_item_draw(const SItem *t, int i, float X, float Y, int rtl, float
   if (live) hr_add(X, Y, t->w, t->h, H_ITEM, i);
   if (t->kind == IK_OPT) { if (kept) icon_draw("check", rtl ? ex : ex - 28, cy - 14, 28, tc); }
   else if (t->kind == IK_SWITCH) { float k = PS.swk[t->ci < NSW ? t->ci : 0].v, sw = 72, sh = 40, sx = rtl ? ex : ex - sw, sy = cy - sh / 2, kx = rtl ? sx + sw - 4 - 32 - (sw - 40) * k : sx + 4 + (sw - 40) * k;
-    gfx_rrect(sx, sy, sw, sh, sh / 2, col_mix(WHITE_A((int)(46 * a)), WHITE_A((int)(235 * a)), k)); gfx_circle(kx + 16, sy + sh / 2, 16, col_mix(WHITE_A((int)(255 * a)), RGBA(22, 22, 30, (int)(255 * a)), k)); }
+    gfx_rrect(sx, sy, sw, sh, sh / 2, col_mix(WHITE_A((int)(46 * a)), WHITE_A((int)(235 * a)), k)); gfx_circle(kx + 16, sy + sh / 2, 16, col_mix(WHITE_A((int)(255 * a)), RGBA(0x1a, 0x16, 0x14, (int)(255 * a)), k)); }
   else if (t->kind == IK_STEP) { Choices c; choices(t->key, &c); int ci = ch_index(&c, t->key); const char *vs = ch_word(&c, ci); int wt = font_wt(t->key, ci, 700), px = fit_px(vs, t->vw, 26, wt);
     /* [ < ]  value  [ > ]: Right is the next one (right to left: mirrored), an end's arrow faint */
     float d = rtl ? 1 : -1, moreX = rtl ? ex : ex - 28, vx = ex + d * (28 + 10 + t->vw / 2), lessX = rtl ? ex + 28 + 10 + t->vw + 10 : ex - 28 - 10 - t->vw - 10 - 28, iy = cy - 14;
@@ -369,7 +369,7 @@ static void st_capsule(float vis) {
    cinema bars part of the file), shown whole, a little grown, or grown until the bars are gone */
 static void frame_draw(GLuint t, float asp, float a) {
   if (a <= 0.003f) return; float z = PS.zoom.v, bk = PS.bars.v;
-  if (!t || asp <= 0) gfx_rect(0, 0, SB_W, SB_H, col_alpha(RGB(0x1c, 0x1a, 0x24), a));
+  if (!t || asp <= 0) gfx_rect(0, 0, SB_W, SB_H, col_alpha(RGB(0x1f, 0x1b, 0x18), a));
   else { float u0, v0, u1, v1; img_cover_uv(asp, SB_W / SB_H, 0, &u0, &v0, &u1, &v1); float q = (1 - 1 / z) / 2, du = (u1 - u0) * q, dv = (v1 - v0) * q;
     gfx_image(t, 0, 0, SB_W, SB_H, 0, WHITE_A((int)(255 * a)), u0 + du, v0 + dv, u1 - du, v1 - dv); }
   float hb = bk * (SB_H / 2 - (SB_W / 2.39f / 2) * z); if (hb > 0.5f) { gfx_rect(0, 0, SB_W, hb, BLACK_A((int)(255 * a))); gfx_rect(0, SB_H - hb, SB_W, hb, BLACK_A((int)(255 * a))); } }

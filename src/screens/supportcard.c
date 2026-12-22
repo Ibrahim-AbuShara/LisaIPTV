@@ -75,7 +75,7 @@ static void selftest(void) {
 void supportcard_tick(void) {
   selftest();
   if (C.open || C.shown) return;
-  int due = supc_due(supc_store()) || (C.forceAt > 0 && app_now() >= C.forceAt);
+  int due = (C.forceAt > 0 && app_now() >= C.forceAt);
   if (!due || !app_splash_done || SCR != SCR_HOME || app_overlay || welcome_is_open() || player_open() || app_idle() < 1.5f) return; /* (Home, still a moment, nothing else up) */
   if (!welcome_support_url()[0] && !welcome_github_url()[0]) return; /* (no codes in this build: nothing to show) */
   open_card(); }
@@ -117,11 +117,11 @@ static void draw(void) {
 static void card_body(float a, int rtl, int al, double t) { /* the card itself (the guide's picture of it draws this alone) */
   float x = SB_W / 2 - CW / 2, y = SB_H / 2 - CH / 2, sc = 0.965f + 0.035f * a;
   gfx_opacity_push(a); gfx_scale_push(sc, sc, SB_W / 2, SB_H / 2);
-  gfx_shadow(x, y + 24, CW, CH, 44, 60, BLACK_A(120)); gfx_rrect(x, y, CW, CH, 44, RGBA(30, 26, 44, 220)); orbs_draw_in(&C.co, 0.35f, x, y, CW, CH, 44); gfx_rrect_v(x, y, CW, CH, 44, WHITE_A(22), WHITE_A(4)); gfx_ring(x, y, CW, CH, 44, 1.2f, WHITE_A(40));
+  gfx_shadow(x, y + 24, CW, CH, 44, 60, BLACK_A(120)); gfx_rrect(x, y, CW, CH, 44, RGBA(0x21, 0x1d, 0x19, 220)); orbs_draw_in(&C.co, 0.35f, x, y, CW, CH, 44); gfx_rrect_v(x, y, CW, CH, 44, WHITE_A(22), WHITE_A(4)); gfx_ring(x, y, CW, CH, 44, 1.2f, WHITE_A(40));
   /* the words and the keys' hints: one block, centred beside the codes; a soft shade behind them (the glows stay as they
      are elsewhere, never under the words) */
   float pad = 80, tx = rtl ? x + CW - pad : x + pad; const char *tt = T("Enjoying Stremio Origin?"), *ln = T("One person makes it in their spare time. Support or a star keeps it going.");
-  { uint32_t sh = RGBA(18, 15, 28, 150), tr0 = RGBA(18, 15, 28, 0); if (rtl) gfx_rrect_h(x + CW * 0.42f, y, CW * 0.58f, CH, 44, tr0, sh); else gfx_rrect_h(x, y, CW * 0.58f, CH, 44, sh, tr0); }
+  { uint32_t sh = RGBA(0x14, 0x11, 0x0f, 150), tr0 = RGBA(0x14, 0x11, 0x0f, 0); if (rtl) gfx_rrect_h(x + CW * 0.42f, y, CW * 0.58f, CH, 44, tr0, sh); else gfx_rrect_h(x, y, CW * 0.58f, CH, 44, sh, tr0); }
   static const char *mt, *ml; static unsigned mg; static float tw1, tw2; static int n1, n2; /* (the balanced widths, measured once per words and language) */
   if (mt != tt || ml != ln || mg != i18n_gen()) { mt = tt; ml = ln; mg = i18n_gen(); tw1 = balanced_w(tt, TW, TPX, 800, -0.5f); tw2 = balanced_w(ln, TW, MPX, 500, 0);
     n1 = text_wrap_count(tt, tw1, 2, TPX, 800, -0.5f); n2 = text_wrap_count(ln, tw2, 3, MPX, 500, 0); if (n1 < 1) n1 = 1; if (n2 < 1) n2 = 1; }

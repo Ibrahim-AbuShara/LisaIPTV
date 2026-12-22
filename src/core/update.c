@@ -159,7 +159,7 @@ static void on_releases(int st, const unsigned char *body, size_t len, void *ud)
   if (has) done(&best, manual); else { const char *mf = getenv("SB_UPD_MAN"); net_get_timeout(mf ? mf : UPD_MAN, 15000, on_manifest, ud); } /* (SB_UPD_MAN: development, another manifest) */
 }
 void update_check(int manual) {
-  read_current();
+  read_current(); if (!getenv("SB_UPD_GH")) { (void)manual; U.state = UPD_IDLE; return; } /* (the IPTV edition: the releases asked for here are the original app's, and one of them would take this app's place) */
   if (U.state == UPD_CHECKING || U.state == UPD_INSTALLING) return;
   const char *gh = getenv("SB_UPD_GH"); /* development: another release list (a local server) */
   if (!manual && !forceCheck && !gh && now_ms() - atof(store_get("updAt", "0")) < 6 * 3600000.0 && !*store_get("updVer", "")) { U.state = UPD_IDLE; return; }

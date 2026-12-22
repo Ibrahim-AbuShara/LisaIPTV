@@ -149,6 +149,7 @@ static void run_script(const char *script, int frame) {
     if (f == frame && !strncmp(c + 1, "move ", 5)) { float x, y; if (sscanf(c + 6, "%f %f", &x, &y) == 2) app_pointer_move(x, y); continue; } /* "300:move 400 600", "320:click 400 600", "340:wheel -1" */
     if (f == frame && !strncmp(c + 1, "click ", 6)) { float x, y; if (sscanf(c + 7, "%f %f", &x, &y) == 2) { app_pointer_button(1, x, y); app_pointer_button(0, x, y); } continue; }
     if (f == frame && !strncmp(c + 1, "wheel ", 6)) { app_pointer_wheel(0, (float)atof(c + 7)); continue; }
+    if (f == frame && !strncmp(c + 1, "text ", 5)) { app_text(c + 6); continue; } /* "120:text abc": typed, as from a keyboard */
     if (f == frame && !strcmp(c + 1, "hub")) { extern void hub_open(int, const char *); hub_open(0, NULL); continue; } /* "200:hub": All channels opened as from Home */
     if (f == frame) { if (!strcmp(c + 1, "okdown")) app_key(K_OK, 1, 0); else if (!strcmp(c + 1, "okup")) app_key(K_OK, 0, 0); else { int k = script_key(c + 1); if (k) { app_key(k, 1, 0); app_key(k, 0, 0); } } } /* (okdown/okup: a held OK, for the holds) */
     else if (f + 40 == frame && !strncmp(c + 1, "hold", 4)) { app_key(K_OK, 0, 0); }
@@ -217,6 +218,10 @@ static int SDLCALL bg_watch(void *ud, SDL_Event *e) { (void)ud; if (e->type == S
     else if (e->type == SDL_APP_DIDENTERFOREGROUND && behind) { behind = 0; applog_line("[life] back in front"); } }
 #endif
   return 0; } /* (Android: the loop then stops inside SDL_PollEvent) */
+/* Ctrl+V or Shift+Insert on a keyboard: the clipboard's first line with something on it, without the spaces around it */
+static void paste(void) { char *c = SDL_GetClipboardText(); if (!c) return; char *a = c + strspn(c, " \t\r\n"); a[strcspn(a, "\t\r\n")] = 0;
+  size_t n = strlen(a); while (n && a[n - 1] == ' ') a[--n] = 0;
+  if (n) { if (SCR == SCR_LOGIN) login_paste(a); else if (SDL_IsTextInputActive()) app_text(a); } SDL_free(c); }
 int main(int argc, char **argv) {
   (void)argc; (void)argv;
   /* webOS hands a native app its launch parameters as JSON in its first argument: a phone opening it to play something
@@ -262,17 +267,21 @@ int main(int argc, char **argv) {
 #endif
     fprintf(stderr, "[start] %d MB of RAM, drawing size %s%s\n", memMb, light ? "720p light" : "full", ""); }
   crashrep_stage("window"); /* (where a start that never comes up stopped: the next start reports it) */
-  SDL_Window *win = SDL_CreateWindow("Stremio Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
+  SDL_Window *win = SDL_CreateWindow("LisaIPTV", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
   SDL_GLContext ctx = win ? SDL_GL_CreateContext(win) : NULL;
   /* a TV that refuses the surface asked for gets plainer ones (8-bit colour with alpha, then 16-bit), as apps known to
      start on the oldest sets do; a TV that takes the first never comes here */
   for (int i = 0; !ctx && i < 2; i++) {
     fprintf(stderr, "[start] surface refused (%s): trying %s\n", SDL_GetError(), i ? "RGB565" : "RGBA8888, nothing else");
     if (win) SDL_DestroyWindow(win);
-    gl_config(i ? 2 : 0); win = SDL_CreateWindow("Stremio Origin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags); ctx = win ? SDL_GL_CreateContext(win) : NULL;
+    gl_config(i ? 2 : 0); win = SDL_CreateWindow("LisaIPTV", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags); ctx = win ? SDL_GL_CreateContext(win) : NULL;
   }
 #ifdef SB_MAC
   if (win && getenv("SB_SHOW")) { SDL_ShowWindow(win); SDL_RaiseWindow(win); } /* (started from a terminal it could stay behind, a Dock icon with no window in view) */
+#endif
+#ifdef SB_LINUX
+  if (win) { char ip[1100]; snprintf(ip, sizeof ip, "%s/icon.png", plat_asset_dir()); extern unsigned char *stbi_load(const char *, int *, int *, int *, int); extern void stbi_image_free(void *); int iw, ih, ic; unsigned char *px = stbi_load(ip, &iw, &ih, &ic, 4); /* the window's icon */
+    SDL_Surface *sf = px ? SDL_CreateRGBSurfaceWithFormatFrom(px, iw, ih, 32, iw * 4, SDL_PIXELFORMAT_RGBA32) : NULL; if (sf) { SDL_SetWindowIcon(win, sf); SDL_FreeSurface(sf); } stbi_image_free(px); }
 #endif
   if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
   if (!ctx) { fprintf(stderr, "context: %s\n", SDL_GetError()); return 1; }
@@ -302,6 +311,7 @@ int main(int argc, char **argv) {
   cache_prune_start(400);
 #endif
   snprintf(p, sizeof p, "%s/cache", store_data_dir()); img_init(p); img_set_draw_scale(gfx_scale());
+  if (memMb <= 0 && gfx_scale() > 1) img_set_budget_mb(512); /* (a computer drawing above 1080p) */
   if (memMb > 0) img_set_budget_mb(memMb < 1200 ? 40 : memMb < 3000 ? 128 : 192); /* pictures under the RAM the TV has (the shared atlas, backdrop and text add ~20 MB) */
   i18n_init(plat_asset_dir(), getenv("SB_LANG") ? getenv("SB_LANG") : store_get("uiLang", "auto")); /* SB_LANG=ar: development */
   crashrep_stage("fonts"); if (!text_init(plat_asset_dir(), gfx_scale())) return 1;
@@ -332,8 +342,15 @@ int main(int argc, char **argv) {
     while (SDL_PollEvent(&e)) {
       if (getenv("SB_EVLOG") || frame < 120) if (e.type == SDL_QUIT || e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_WINDOWEVENT) fprintf(stderr, "[ev] type=%d%s sc=%d sym=%d win=%d\n", e.type, e.type == SDL_QUIT ? " QUIT" : "", e.type == SDL_KEYDOWN || e.type == SDL_KEYUP ? e.key.keysym.scancode : 0, e.type == SDL_KEYDOWN || e.type == SDL_KEYUP ? e.key.keysym.sym : 0, e.type == SDL_WINDOWEVENT ? e.window.event : 0);
       if (e.type == SDL_QUIT) { fprintf(stderr, "[exit] SDL_QUIT\n"); app_quit(); }
+      else if (e.type == SDL_KEYDOWN && ((e.key.keysym.sym == SDLK_v && (e.key.keysym.mod & (KMOD_CTRL | KMOD_GUI))) || (e.key.keysym.sym == SDLK_INSERT && (e.key.keysym.mod & KMOD_SHIFT)))) paste();
       else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) { int k = plat_map_key(&e.key);
-        if (k == K_BACK && e.key.keysym.sym == SDLK_ESCAPE && e.type == SDL_KEYDOWN && SCR == SCR_LOGIN) app_quit();
+        if (k == K_BACK && e.key.keysym.sym == SDLK_ESCAPE && e.type == SDL_KEYDOWN && SCR == SCR_LOGIN) {
+#ifdef SB_LINUX
+          if (!e.key.repeat) exit_ask(); continue; /* (a keyboard's Esc is easily hit: asked twice) */
+#else
+          app_quit();
+#endif
+        }
         if (!k && e.type == SDL_KEYDOWN && SDL_IsTextInputActive() && (e.key.keysym.sym == SDLK_BACKSPACE || e.key.keysym.sym == SDLK_DELETE || e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE)) { app_text("\b"); continue; } /* (#113: the TV's on-screen keyboard's delete, typing: a character off, as the remote's Back does) */
         if (k) app_key(k, e.type == SDL_KEYDOWN, e.key.repeat);
         /* the remote's number keys: digits typed into whatever takes text (a sign-in field, Search, a profile's name,

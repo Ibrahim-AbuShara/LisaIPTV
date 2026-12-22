@@ -34,7 +34,7 @@ static void pick_focus(int j, int b) { (void)b; O.sel = j; O.lastKey = app_now()
 static void pick_act(int j, int b) { (void)b; choose(j); }
 static void draw(void) {
   float a = O.a.v; if (a <= 0.003f) return; int rtl = app_rtl(); float W = card_w(), x0 = SB_W / 2 - W / 2, y0 = SB_H - 96 - OH + 18 * (1 - a);
-  gfx_opacity_push(a); gfx_shadow(x0, y0 + 18, W, OH, 30, 60, BLACK_A(120)); gfx_rrect(x0, y0, W, OH, 30, RGBA(18, 16, 26, 232)); gfx_ring(x0, y0, W, OH, 30, 1, WHITE_A(22));
+  gfx_opacity_push(a); gfx_shadow(x0, y0 + 18, W, OH, 30, 60, BLACK_A(120)); gfx_rrect(x0, y0, W, OH, 30, RGBA(0x14, 0x11, 0x0f, 232)); gfx_ring(x0, y0, W, OH, 30, 1, WHITE_A(22));
   float x = rtl ? x0 + W - 48 : x0 + 48;
   for (int j = 0; j < 3; j++) { float cw = O.w[j], cx = rtl ? x - cw / 2 : x + cw / 2, cy = y0 + 22 + CIR / 2; int f = j == O.sel;
     if (f) lglass_accent(cx - CIR / 2, cy - CIR / 2, CIR, CIR, CIR / 2, 1); else gfx_circle(cx, cy, CIR / 2, WHITE_A(30));

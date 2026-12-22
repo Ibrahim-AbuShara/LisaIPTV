@@ -46,7 +46,7 @@ static struct {
 typedef struct { char url[512]; uint32_t c1, c2; int ok; double at; } Tint; /* at: when its colours were found (they fade in from then) */
 static Tint tints[256];
 static void tint_of(const char *url, uint32_t *c1, uint32_t *c2) {
-  *c1 = RGB(42, 36, 62); *c2 = RGB(16, 14, 24); if (!url || !*url) return;
+  *c1 = RGB(0x2e, 0x28, 0x23); *c2 = RGB(0x12, 0x0f, 0x0e); if (!url || !*url) return;
   unsigned h = 2166136261u; for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u; Tint *t = &tints[h & 255];
   if (t->ok && !strcmp(t->url, url)) { *c1 = t->c1; *c2 = t->c2; return; }
   Palette p; int r = img_palette(url, 64, 64, 1, &p); if (r == 0) return;
@@ -129,7 +129,7 @@ int hub_covers_page(void) { return H.open && !H.inPlayer && app_overlay == &over
 /* the frame's clear: covering it all, its base colour (a clear is free on these chips; a full-screen fill is not) */
 static int baseCleared; int gfx_in_target(void);
 uint32_t hub_frame_clear(uint32_t page, int live) { if (!live && hub_covers_page() && lpk_full_a() >= 0.999f) { baseCleared = 0; return RGBA(0, 0, 0, 0); } /* (the channel full screen behind it: see-through) */
-  baseCleared = !live && hub_covers_page(); return baseCleared ? RGB(10, 9, 15) : page; } /* (every frame: a film playing under it is cleared see-through, and its base is drawn then) */
+  baseCleared = !live && hub_covers_page(); return baseCleared ? RGB(0x0b, 0x0a, 0x09) : page; } /* (every frame: a film playing under it is cleared see-through, and its base is drawn then) */
 int hub_player_mode(void) { return H.inPlayer; }
 int hub_back(void) { if (H.open && H.zone == 0 && H.ntab) { H.zone = 1; H.okDown = 0; sound_focus(); return 1; } return 0; }
 static void open_streams(void) { const LiveCh *f = focused(); if (!f) return; Item it; live_item(f, &it); streams_show_over_player(it.type, it.id, it.name); } /* (held over the picture: its streams' sheet over it all, the picture playing on) */
@@ -213,10 +213,10 @@ static void tile(const LiveCh *it, float x, float y, int f, float k, int playing
     int mi = hh & 255; if (strcmp(MK[mi].id, it->id) || MK[mi].st != st) { snprintf(MK[mi].id, sizeof MK[mi].id, "%s", it->id); MK[mi].st = st; MK[mi].at = app_now(); }
     float mk = (float)((app_now() - MK[mi].at) / 0.35); mk = mk < 0 ? 0 : mk > 1 ? 1 : mk; mk = mk * mk * (3 - 2 * mk); gfx_opacity_push(mk);
     if (st > 0) live_dot(x + 18, y + 18, 5);
-    else if (st < 0) { gfx_circle(x + 18, y + 18, 9, RGBA(12, 11, 17, 170)); gfx_ring(x + 18 - 6, y + 18 - 6, 12, 12, 6, 1.6f, WHITE_A(150)); for (int q = 0; q <= 6; q++) { float t = q / 6.f; gfx_circle(x + 18 - 5 + 10 * t, y + 18 + 5 - 10 * t, 1.0f, WHITE_A(170)); } }
+    else if (st < 0) { gfx_circle(x + 18, y + 18, 9, RGBA(0x0e, 0x0c, 0x0a, 170)); gfx_ring(x + 18 - 6, y + 18 - 6, 12, 12, 6, 1.6f, WHITE_A(150)); for (int q = 0; q <= 6; q++) { float t = q / 6.f; gfx_circle(x + 18 - 5 + 10 * t, y + 18 + 5 - 10 * t, 1.0f, WHITE_A(170)); } }
     gfx_opacity_pop(); }
-  if (live_pinned(it->id)) { gfx_circle(x + TW - 22, y + 22, 15, RGBA(12, 11, 17, 190)); icon_draw("star", x + TW - 32, y + 12, 20, RGB(0xf5, 0xc5, 0x18)); } /* a favourite: its star */
-  if (playing) { gfx_rrect(x + TW - 46, y + TH - 34, 34, 24, 8, RGBA(12, 11, 17, 190)); eq_bars(x + TW - 40, y + TH - 30, 16, ACC2); }
+  if (live_pinned(it->id)) { gfx_circle(x + TW - 22, y + 22, 15, RGBA(0x0e, 0x0c, 0x0a, 190)); icon_draw("star", x + TW - 32, y + 12, 20, RGB(0xf5, 0xc5, 0x18)); } /* a favourite: its star */
+  if (playing) { gfx_rrect(x + TW - 46, y + TH - 34, 34, 24, 8, RGBA(0x0e, 0x0c, 0x0a, 190)); eq_bars(x + TW - 40, y + TH - 30, 16, ACC2); }
   if (f) { gfx_ring_out(x, y, TW, TH, 18, 3, ACC2); float hp = H.inPlayer ? (H.okDown && !H.holdFired ? app_hold_k(H.okAt) : 0) : app_hold_progress(); if (hp > 0) hold_trace_draw(x, y, TW, TH, 18, ease_apply(EASE_IN_OUT, hp)); } /* (held: the line runs round it, as on Home) */
   gfx_scale_pop();
   text_draw(it->name, x + 4, y + TH + 14 + 8 * k, 23, f ? 700 : 600, f ? WHITE_A(255) : WHITE_A(190), 0, TW - 8, ALIGN_LEFT);
@@ -234,7 +234,7 @@ static void reach_mark(float x, float y, const char *id) {
 void hub_draw(void) {
   hub_draw_body(); return; /* (no entrance: it comes in with its own fade) */
   double t = H.introAt > 0 ? app_now() - H.introAt : 1e9; if (t >= IN_LINE + IN_OPEN || !H.open) { hub_draw_body(); return; }
-  float k; gfx_rect(0, 0, SB_W, SB_H, RGB(4, 4, 7));
+  float k; gfx_rect(0, 0, SB_W, SB_H, RGB(0x05, 0x04, 0x04));
   if (t < IN_LINE) { k = (float)(t / IN_LINE); k = 1 - (1 - k) * (1 - k) * (1 - k); float w = SB_W * k, cy = SB_H / 2;
     gfx_rrect_h(SB_W / 2 - w / 2, cy - 14, w / 2, 28, 0, col_alpha(ACC2 | 0xff000000u, 0), col_alpha(ACC2 | 0xff000000u, 0.35f)); gfx_rrect_h(SB_W / 2, cy - 14, w / 2, 28, 0, col_alpha(ACC2 | 0xff000000u, 0.35f), col_alpha(ACC2 | 0xff000000u, 0)); /* its glow */
     gfx_rect(SB_W / 2 - w / 2, cy - 1.5f, w, 3, WHITE_A(240)); return; }
@@ -254,7 +254,7 @@ static void hub_draw_body(void) {
   gfx_opacity_push(a);
   /* the backdrop. Over a channel: its picture full screen behind, dark where the words, the tabs and the channels sit.
      From Home: the channels' wall, dark again under them */
-  uint32_t dk = RGB(10, 9, 15);
+  uint32_t dk = RGB(0x0b, 0x0a, 0x09);
   if (H.inPlayer) { gfx_rrect_h(0, 0, 1240, SB_H, 0, col_alpha(dk, 0.92f), col_alpha(dk, 0)); gfx_rrect_v(0, 0, SB_W, 220, 0, col_alpha(dk, 0.5f), col_alpha(dk, 0));
     gfx_rrect_v(0, 380, SB_W, 200, 0, col_alpha(dk, 0), col_alpha(dk, 0.94f)); gfx_rect(0, 580, SB_W, SB_H - 580, col_alpha(dk, 0.94f)); }
   else { /* from Home: the channels' wall, panning slowly (baked once: one picture), dark under the words and the row;

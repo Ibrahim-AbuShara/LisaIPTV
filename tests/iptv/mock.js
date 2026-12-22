@@ -1,0 +1,58 @@
+// A stand-in Xtream Codes provider for development and tests: no real account, no real streams.
+//   node tests/iptv/mock.js [port]        user "demo", password "demo pass+1"
+// Every request goes to stdout as "<method> <path>", so a test can see what was asked for.
+// VIDEO=<file>: what every film and episode plays.
+// EXPIRED=1: the account has run out. SLOW=<ms>: the whole lists take that long. BIG=<n>: n films in all.
+const http = require('http'), zlib = require('zlib');
+const PORT = +process.argv[2] || 8899, USER = 'demo', PASS = 'demo pass+1', BIG = +process.env.BIG || 0;
+const b64 = (s) => Buffer.from(s).toString('base64');
+const cats = {
+  live: ['News', 'Sports', 'Kids & Family', 'Documentaries', 'Music'].map((n, i) => ({ category_id: String(i + 1), category_name: n, parent_id: 0 })),
+  vod: ['Action', 'Comedy', 'Drama', 'Animation', 'Sci-Fi & Fantasy'].map((n, i) => ({ category_id: String(i + 21), category_name: n, parent_id: 0 })),
+  series: ['Crime Series', 'Comedy Series', 'Reality'].map((n, i) => ({ category_id: String(i + 41), category_name: n, parent_id: 0 })),
+};
+const pic = (k, id) => `http://127.0.0.1:${PORT}/img/${k}/${id}.svg.png`;
+const live = [], vod = [], series = [];
+const CH = ['One', 'Two', 'World', 'Prime', 'Plus', 'Max', 'Extra', 'City', 'Global', 'Arena', 'Studio', 'Classic'];
+cats.live.forEach((c, ci) => CH.forEach((n, i) => live.push({ num: live.length + 1, name: `${c.category_name.split(' ')[0]} ${n} HD`, stream_type: 'live', stream_id: 1000 + live.length, stream_icon: i === 11 ? '' : pic('live', 1000 + live.length), epg_channel_id: null, added: '1700000000', category_id: c.category_id, category_ids: [+c.category_id], tv_archive: 0 })));
+const A = ['Silent', 'Golden', 'Last', 'Broken', 'Midnight', 'Hidden', 'Crimson', 'Frozen'], B = ['Harbor', 'Signal', 'Garden', 'Empire', 'Letter', 'Horizon'];
+cats.vod.forEach((c, ci) => { for (let i = 0; i < 26; i++) { const id = 5000 + vod.length; vod.push({ num: vod.length + 1, name: `The ${A[(i + ci) % 8]} ${B[(i * 5 + ci) % 6]} ${i > 5 ? i : ''}`.trim() + ` (${2000 + (i + ci) % 25})`, stream_type: 'movie', stream_id: id, stream_icon: pic('vod', id), rating: String(5 + (i % 45) / 10), added: String(1700000000 + id * 100), category_id: c.category_id, container_extension: i % 2 ? 'mkv' : 'mp4' }); } });
+for (let i = vod.length; i < BIG; i++) vod.push({ num: i, name: `Bulk film ${i} (2010)`, stream_type: 'movie', stream_id: 100000 + i, stream_icon: pic('vod', i), rating: 6.1, added: '1600000000', category_id: '23', container_extension: 'mp4', custom_sid: null, direct_source: '' });
+// FAMOUS=1: the first films and series carry real names, to see artwork looked up by title
+if (process.env.FAMOUS) ['Inception (2010)', 'EN - Interstellar (2014) [4K]', 'Dune ( 2021 )', 'Blade Runner 2049 (2017)', 'The Dark Knight (2008)', 'Mad Max: Fury Road (2015)', 'Arrival (2016)', 'La La Land (2016)', 'Parasite (2019)', 'Coco (2017)', 'Gladiator (2000)', 'Joker (2019)'].forEach((n, i) => [0, 26, 52].forEach((k) => { vod[k + i].name = n; vod[k + i].added = String(1790000000 - i); }));
+cats.series.forEach((c, ci) => { for (let i = 0; i < 14; i++) { const id = 800 + series.length; series.push({ num: series.length + 1, name: `${A[(i + ci * 3) % 8]} ${['District', 'Avenue', 'Case', 'Family'][i % 4]}`, series_id: id, cover: pic('series', id), plot: 'A show.', genre: 'Crime, Drama', releaseDate: '2019-04-02', last_modified: String(1690000000 + id), rating: '7.4', category_id: c.category_id }); } });
+if (process.env.FAMOUS) ['Breaking Bad', 'Dark', 'Chernobyl', 'The Crown', 'Better Call Saul', 'Severance'].forEach((n, i) => [0, 14, 28].forEach((k) => { series[k + i].name = n; }));
+const vodInfo = (id) => { const v = vod.find((x) => x.stream_id === id); if (!v) return { info: [], movie_data: [] };
+  return { info: { name: v.name, movie_image: v.stream_icon, backdrop_path: [pic('back', id)], plot: 'A harbour town wakes to a signal nobody sent, and the one person who can read it has been gone for twenty years.', genre: 'Drama, Mystery', director: 'R. Vale', cast: 'Mara Quill, Jon Ferro, Ida Lund', releasedate: '2014-09-12', duration_secs: 6720, duration: '01:52:00', rating: '7.2', youtube_trailer: '', video: { codec_name: 'h264', width: 1920, height: 804 }, audio: { codec_name: 'aac' } }, movie_data: { stream_id: id, name: v.name, added: v.added, category_id: v.category_id, container_extension: v.container_extension } }; };
+const seriesInfo = (id) => { const s = series.find((x) => x.series_id === id); if (!s) return []; const episodes = {};
+  for (const se of [1, 2]) episodes[se] = Array.from({ length: 6 }, (_, i) => ({ id: String(id * 100 + se * 10 + i), episode_num: i + 1, title: `${s.name} - S0${se}E0${i + 1} - ${['Arrivals', 'The Ledger', 'Cold Water', 'Two Doors', 'Static', 'Homecoming'][i]}`, container_extension: 'mkv', added: '1650000000', season: se, info: { movie_image: pic('ep', id * 100 + se * 10 + i), plot: 'Something is found that was meant to stay lost.', releasedate: `20${18 + se}-04-0${i + 1}`, duration_secs: 2700 } }));
+  return { seasons: [], info: { ...s, backdrop_path: [pic('back', id)], cast: 'Mara Quill, Jon Ferro', director: 'R. Vale', episode_run_time: '45' }, episodes }; };
+// a flat coloured PNG, its colours from the id
+const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(b.length + 8); o.writeUInt32BE(d.length); b.copy(o, 4); o.writeUInt32BE(crc(b), b.length + 4); return o; };
+const png = (w, h, id, logo) => { const hue = (id * 47) % 360, rgb = (l) => { const f = (n) => { const k = (n + hue / 30) % 12; return Math.round(255 * (l - 0.55 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return [f(0), f(8), f(4)]; };
+  const raw = Buffer.alloc((w * 4 + 1) * h); for (let y = 0; y < h; y++) { const c = rgb(0.55 - 0.4 * y / h); for (let x = 0; x < w; x++) { const o = y * (w * 4 + 1) + 1 + x * 4, d = Math.hypot(x - w / 2, y - h / 2) < Math.min(w, h) * 0.3; raw[o] = d ? 235 : c[0]; raw[o + 1] = d ? 235 : c[1]; raw[o + 2] = d ? 245 : c[2]; raw[o + 3] = logo && !d ? 0 : 255; } }
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6; return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]); };
+
+http.createServer((q, r) => {
+  const u = new URL(q.url, 'http://x'), p = u.searchParams, a = p.get('action'), cat = p.get('category_id');
+  if (!u.pathname.startsWith('/img/')) console.log(q.method, decodeURIComponent(u.pathname) + (a ? ` ${a}${cat ? ' cat=' + cat : ''}` : ''));
+  const json = (o, ms) => setTimeout(() => { const b = Buffer.from(JSON.stringify(o)); const z = /gzip/.test(q.headers['accept-encoding'] || ''); r.writeHead(200, { 'content-type': 'application/json', ...(z ? { 'content-encoding': 'gzip' } : {}) }); r.end(z ? zlib.gzipSync(b) : b); }, ms || 0);
+  if (u.pathname === '/player_api.php') {
+    if (p.get('username') !== USER || p.get('password') !== PASS) return json({ user_info: { auth: 0 } });
+    const by = (l) => (cat ? l.filter((x) => x.category_id === cat) : l), slow = cat ? 0 : +process.env.SLOW || 0;
+    switch (a) {
+      case null: return json({ user_info: { username: USER, password: PASS, auth: 1, status: process.env.EXPIRED ? 'Expired' : 'Active', exp_date: String(Math.floor(Date.now() / 1000) + 86400 * 90), is_trial: '0', active_cons: '0', max_connections: '1', allowed_output_formats: ['m3u8', 'ts'] }, server_info: { url: '127.0.0.1', port: String(PORT), server_protocol: 'http' } });
+      case 'get_live_categories': return json(cats.live); case 'get_vod_categories': return json(cats.vod); case 'get_series_categories': return json(cats.series);
+      case 'get_live_streams': return json(by(live), slow); case 'get_vod_streams': return json(by(vod), slow); case 'get_series': return json(by(series), slow);
+      case 'get_vod_info': return json(vodInfo(+p.get('vod_id'))); case 'get_series_info': return json(seriesInfo(+p.get('series_id')));
+      case 'get_short_epg': return json({ epg_listings: [{ title: b64('Evening headlines'), description: b64('') }, { title: b64('Weather'), description: b64('') }] });
+      default: return json([]); } }
+  let m = u.pathname.match(/^\/img\/(\w+)\/(\d+)/);
+  if (m) { const [w, h] = m[1] === 'back' ? [640, 360] : m[1] === 'ep' ? [320, 180] : m[1] === 'live' ? [256, 256] : [200, 300]; r.writeHead(200, { 'content-type': 'image/png' }); return r.end(png(w, h, +m[2], m[1] === 'live')); }
+  if (/^\/live\/.*\.m3u8$/.test(u.pathname)) { r.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' }); return r.end('#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:1\n#EXTINF:6,\nseg1.ts\n'); }
+  if (process.env.VIDEO && /^\/(movie|series|live)\//.test(u.pathname)) { const fs = require('fs'), size = fs.statSync(process.env.VIDEO).size, g = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), from = g ? +g[1] : 0, to = g && g[2] ? +g[2] : size - 1;
+    r.writeHead(g ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(g ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}) }); return fs.createReadStream(process.env.VIDEO, { start: from, end: to }).on('error', () => r.destroy()).pipe(r); }
+  r.writeHead(404); r.end();
+}).listen(PORT, '0.0.0.0', () => console.log('ready ' + PORT));

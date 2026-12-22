@@ -14,6 +14,9 @@
 #include "core/json.h"
 #include "core/i18n.h"
 #include "core/addons.h"
+#include "core/iptv.h"
+#include "core/art.h"
+#include "core/app.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +26,7 @@
 #include <SDL2/SDL.h>
 
 static unsigned libVer = 1;
-static Uint32 libSyncT; static int libSyncing;
+static Uint32 libSyncT;
 
 /* ---- small helpers ------------------------------------------------------------------------ */
 static void urlenc(const char *s, char *out, size_t cap) {
@@ -53,7 +56,13 @@ static void replace_in(char *s, size_t cap, const char *from, const char *to) {
 }
 
 /* ---- account ------------------------------------------------------------------------------ */
-int sb_init(void) { return 1; }
+/* the IPTV account kept on this TV ("iptv": server, username, password), given to core/iptv.c */
+static int acct_load(IptvLogin *l) { const cJSON *o = store_node("iptv"); return iptv_login_parse(js_str(o, "server", ""), js_str(o, "user", ""), js_str(o, "pass", ""), l); }
+static void acct_apply(void) { IptvLogin l; if (!sb_signed_in() || !acct_load(&l)) { iptv_account_clear(); return; }
+  const cJSON *u = store_node("user"); iptv_account_set(&l, js_str(u, "iptvFormats", ""), (int)js_num(u, "iptvMax", 0)); }
+int sb_init(void) {
+  IptvLogin l; if (sb_signed_in() && !acct_load(&l)) { store_remove("authKey"); store_flush(); } /* (signed in with nothing to sign in with: the sign-in again) */
+  acct_apply(); return 1; }
 const char *sb_auth_key(void) { return store_get("authKey", NULL); }
 int sb_signed_in(void) { return sb_auth_key() != NULL; }
 /* the account's session ended elsewhere (a sign-out on the phone that signed this TV in, or any logout of the same
@@ -69,39 +78,38 @@ int sb_session_check(const cJSON *j) { const cJSON *e = js_obj(j, "error"); if (
 int sb_session_gone_take(void) { int g = sessGone; sessGone = 0; return g; }
 const char *sb_user_email(void) { return js_str(store_node("user"), "email", ""); }
 const char *sb_user_id(void) { return js_str(store_node("user"), "_id", ""); }
-typedef struct { SbCb cb; void *ud; } CbBox;
+/* the library is this TV's alone (there is no account server to bring it back): put aside when signing out, under the
+   account's id, and back when that account signs in again */
+static void lib_aside(void) { const char *id = sb_user_id(); cJSON *l = store_root_node("lib"); if (!id[0] || !cJSON_IsObject(l) || !cJSON_GetArraySize(l)) return; char k[80]; snprintf(k, sizeof k, "libOf_%s", id); store_set_node(k, cJSON_Duplicate(l, 1)); }
+static void lib_back(void) { const char *id = sb_user_id(); if (!id[0]) return; char k[80]; snprintf(k, sizeof k, "libOf_%s", id); cJSON *l = store_node(k); if (cJSON_IsObject(l)) { cJSON *d = cJSON_Duplicate(l, 1); store_remove(k); store_root_set_node("lib", d); lib_invalidate(); } }
+typedef struct { SbCb cb; void *ud; IptvLogin l; int check; } CbBox;
 static void on_login(int st, const unsigned char *b, size_t n, void *ud) {
-  CbBox *x = ud; cJSON *j = st == 200 ? net_json(b) : NULL; const cJSON *r = js_obj(j, "result");
-  const char *ak = js_str(r, "authKey", NULL);
-  if (ak) { store_set("authKey", ak); const cJSON *u = js_obj(r, "user"); if (u) store_set_node("user", cJSON_Duplicate(u, 1)); profiles_account_enter(sb_user_id()); store_flush(); x->cb(1, NULL, x->ud); }
-  else { const cJSON *e = js_obj(j, "error"); x->cb(0, js_str(e, "message", st ? "Sign-in failed" : "No connection"), x->ud); }
+  CbBox *x = ud; (void)n; cJSON *j = st == 200 ? net_json(b) : NULL; const cJSON *r = js_obj(j, "result"), *u = js_obj(r, "user"); const char *ak = js_str(r, "authKey", NULL), *err = js_str(js_obj(j, "error"), "message", NULL);
+  if (x->check) { /* the account looked at again: what the provider says of it now. An answer for an account left meanwhile is nothing */
+    IptvLogin now; if (sb_signed_in() && acct_load(&now) && !memcmp(&now, &x->l, sizeof now)) {
+      if (ak && u) { store_set_node("user", cJSON_Duplicate(u, 1)); acct_apply(); store_flush(); }
+      else if (err && !js_bool(j, "offline", 0)) { fprintf(stderr, "[iptv] the provider no longer takes this account: %s\n", err); toast(T(err), 5000, NULL); } }
+    net_json_free(j); free(x); return; }
+  if (ak && u) {
+    cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "server", x->l.server); cJSON_AddStringToObject(o, "user", x->l.user); cJSON_AddStringToObject(o, "pass", x->l.pass);
+    store_set_node("iptv", o); store_set("authKey", ak); store_set_node("user", cJSON_Duplicate(u, 1)); acct_apply(); lib_back(); profiles_account_enter(sb_user_id()); store_flush(); x->cb(1, NULL, x->ud); }
+  else x->cb(0, T(err ? err : "Can\xe2\x80\x99t reach the server. Check its address"), x->ud);
   net_json_free(j); free(x);
 }
-void sb_login(const char *email, const char *password, SbCb cb, void *ud) {
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "email", email); cJSON_AddStringToObject(o, "password", password);
-  char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o);
-  CbBox *x = malloc(sizeof *x); x->cb = cb; x->ud = ud;
-  net_post_json(STREMIO_API "/api/login", body, on_login, x); free(body);
+static void signin_ask(const IptvLogin *l, CbBox *x) {
+  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "server", l->server); cJSON_AddStringToObject(o, "user", l->user); cJSON_AddStringToObject(o, "pass", l->pass);
+  char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); x->l = *l; net_post_json(IPTV_SCHEME "signin", body, on_login, x); free(body);
 }
-static void on_user(int st, const unsigned char *b, size_t n, void *ud) {
-  CbBox *x = ud; cJSON *j = st == 200 ? net_json(b) : NULL; const cJSON *r = js_obj(j, "result");
-  if (sb_session_check(j)) { sb_session_gone_take(); net_json_free(j); x->cb(0, T("This sign-in has ended. Sign in again"), x->ud); free(x); return; } /* (a key that is no longer good: the sign-in says so) */
-  if (r) store_set_node("user", cJSON_Duplicate(r, 1));
-  profiles_account_enter(sb_user_id()); store_flush(); net_json_free(j); x->cb(1, NULL, x->ud); free(x);
+void sb_login(const char *server, const char *user, const char *password, SbCb cb, void *ud) {
+  IptvLogin l; if (!iptv_login_parse(server, user, password, &l)) { cb(0, T("That is not a server address"), ud); return; }
+  if (!l.user[0] || !l.pass[0]) { cb(0, T("Enter server, username and password"), ud); return; }
+  CbBox *x = calloc(1, sizeof *x); x->cb = cb; x->ud = ud; signin_ask(&l, x);
 }
-void sb_finish_login(const char *ak, SbCb cb, void *ud) {
-  store_set("authKey", ak);
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", ak); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o);
-  CbBox *x = malloc(sizeof *x); x->cb = cb; x->ud = ud;
-  net_post_json(STREMIO_API "/api/getUser", body, on_user, x); free(body);
-}
-void sb_logout(void) {
-  const char *ak = sb_auth_key();
-  if (ak) { cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", ak); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); net_post_json(STREMIO_API "/api/logout", body, NULL, NULL); free(body); }
-  sb_forget_local();
-}
+/* the subscription asked about again (its end, its connections), quietly */
+static void acct_check(void) { IptvLogin l; if (!sb_signed_in() || !acct_load(&l)) return; CbBox *x = calloc(1, sizeof *x); x->check = 1; signin_ask(&l, x); }
+void sb_logout(void) { sb_forget_local(); }
 static unsigned adGen; static int adGenOk; /* (see addon_gen) */
-void sb_forget_local(void) { profiles_account_leave(); /* (this account's profiles parked under its id, main in use: what follows is main's and the account's) */ if (scrobble_state() != TRAKT_OFF) scrobble_unlink(); tw_forget(); traktrows_forget(); store_remove("notifs"); /* (another account's new episodes and Trakt rows never show to the next one) */ /* (Trakt goes with the account: connected under it, never left for the next one) */ store_remove("authKey"); store_remove("user"); store_remove("addons"); store_remove("lib"); store_remove("streams"); store_flush(); lib_invalidate(); adGenOk = 0; }
+void sb_forget_local(void) { profiles_account_leave(); lib_aside(); /* (this account's profiles parked under its id, main in use: what follows is main's and the account's) */ if (scrobble_state() != TRAKT_OFF) scrobble_unlink(); tw_forget(); traktrows_forget(); store_remove("notifs"); /* (another account's new episodes and Trakt rows never show to the next one) */ /* (Trakt goes with the account: connected under it, never left for the next one) */ store_remove("authKey"); store_remove("iptv"); store_remove("user"); iptv_account_clear(); store_remove("addons"); store_remove("lib"); store_remove("streams"); store_flush(); lib_invalidate(); adGenOk = 0; }
 /* addons */
 cJSON *sb_addons(void) { cJSON *a = store_node("addons"); return cJSON_IsArray(a) ? a : NULL; }
 /* a number for the addons as they are set up now (their addresses, which carry their configuration): the title
@@ -139,10 +147,12 @@ static void on_addons(int st, const unsigned char *b, size_t n, void *ud) {
   }
   net_json_free(j); if (x->cb) x->cb(changed, x->ud); free(x);
 }
+/* the provider's categories asked again, as the account's one source and its catalogs (core/iptv.c) */
 void sb_sync_addons(void (*cb)(int, void *), void *ud) {
-  const char *ak = sb_auth_key(); if (!ak) { if (cb) cb(-2, ud); return; }
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", ak); cJSON_AddBoolToObject(o, "update", 1); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o);
-  ChBox *x = malloc(sizeof *x); x->cb = cb; x->ud = ud; net_post_json(STREMIO_API "/api/addonCollectionGet", body, on_addons, x); free(body);
+  IptvLogin l; if (!sb_signed_in() || !acct_load(&l)) { if (cb) cb(-2, ud); return; }
+  static double checkedAt = -1e9; double t = SDL_GetTicks() / 1000.0; if (t - checkedAt > 300) { checkedAt = t; if (sb_addons()) acct_check(); } /* (just signed in: known already) */
+  char key[24], url[80]; iptv_key(&l, key, sizeof key); snprintf(url, sizeof url, IPTV_SCHEME "%s/addons.json", key);
+  ChBox *x = malloc(sizeof *x); x->cb = cb; x->ud = ud; net_get(url, on_addons, x);
 }
 /* ---- catalogs ------------------------------------------------------------------------------ */
 static const char *type_label(const char *t) { return !strcmp(t, "movie") ? T("Movies") : !strcmp(t, "series") ? T("Series") : t; }
@@ -155,12 +165,13 @@ static void def_set(CatalogDef *d, const char *title, const char *type, const ch
 /* every installed catalog a board can show, in addon order (as the official board): one asked with nothing chosen,
    or with the first option of each required property (Cinemeta's "year" with this year); never one that needs a
    search or a list of ids. from: how many to pass over first */
+static int liveOnly;
 static int board_defs(CatalogDef *out, int max, int from) {
   int n = 0, seen = 0; cJSON *a = sb_addons(); const cJSON *ad; if (!a) return 0; int ai = 0;
   cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad)) { ai++; continue; } const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat; char base[SB_ADDON_BASE], aq[SB_ADDON_Q]; addon_base(ad, base, sizeof base); addon_query(ad, aq, sizeof aq); int ci = 0;
     if (cats) cJSON_ArrayForEach(cat, cats) {
       const char *ctype = js_str(cat, "type", NULL), *cid = js_str(cat, "id", NULL); char ex[200];
-      if (ctype && cid && *ctype && *cid && addon_cat_default_extra(cat, ex, sizeof ex) == 0 && seen++ >= from && n < max) {
+      if (ctype && cid && *ctype && *cid && (!liveOnly || !strcmp(ctype, "tv")) && addon_cat_default_extra(cat, ex, sizeof ex) == 0 && seen++ >= from && n < max) {
         CatalogDef *d = &out[n++]; const char *nm = js_str(cat, "name", ""); char title[96], key[48], path[SB_ADDON_REQ], te[96], ie[300];
         snprintf(title, sizeof title, "%s%s%s", nm, *nm ? " · " : "", type_label(ctype)); { const char *aid = js_str(js_obj(ad, "manifest"), "id", NULL); unsigned long long h = 1469598103934665603ull; const char *parts[3] = { aid ? aid : base, ctype, cid }; /* (stable: an addon installed or removed elsewhere in the list changes no other catalog's key) */
           for (int q = 0; q < 3; q++) { for (const char *c = parts[q]; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull; h = (h ^ 0x1f) * 1099511628211ull; }
@@ -174,11 +185,6 @@ static int board_defs(CatalogDef *out, int max, int from) {
 /* Home: every installed catalog, in the addons' order (it showed the first 8 and dropped the rest) */
 int sb_home_defs(CatalogDef *out, int max) {
   int n = board_defs(out, max, 0);
-  if (!n) {
-    const char *defs[4][4] = { { "Popular · Movies", "movie", CINEMETA "/catalog/movie/top", "cin_m_top" }, { "Popular · Series", "series", CINEMETA "/catalog/series/top", "cin_s_top" },
-      { "Top Rated · Movies", "movie", CINEMETA "/catalog/movie/imdbRating", "cin_m_ir" }, { "Top Rated · Series", "series", CINEMETA "/catalog/series/imdbRating", "cin_s_ir" } };
-    for (int i = 0; i < 4 && n < max; i++) def_set(&out[n++], defs[i][0], defs[i][1], defs[i][2], NULL, 1, defs[i][3]);
-  }
   n += traktrows_defs(out + n, max - n); /* Trakt's rows last, as the official Trakt addon's come (none when the account has that addon) */
   return n;
 }
@@ -194,7 +200,6 @@ int sb_disc_types(char (*out)[16], int max) {
       if (cats) cJSON_ArrayForEach(cat, cats) { char ex[200]; if (!disc_cat_ok(cat, ex, sizeof ex)) continue; const char *t = js_str(cat, "type", "");
         if (f < 2 ? strcmp(t, first[f]) : (!strcmp(t, "movie") || !strcmp(t, "series"))) continue; /* (films, then series, then the rest as met) */
         int dup = 0; for (int i = 0; i < n && !dup; i++) dup = !strcmp(out[i], t); if (!dup && n < max) copy_str(out[n++], 16, t); } } }
-  if (!n && max >= 2) { copy_str(out[0], 16, "movie"); copy_str(out[1], 16, "series"); n = 2; }
   return n;
 }
 int sb_disc_cats(const char *type, CatalogDef *out, char (*addon)[64], int max) {
@@ -208,7 +213,6 @@ int sb_disc_cats(const char *type, CatalogDef *out, char (*addon)[64], int max) 
         if (addon) copy_str(addon[n], 64, js_str(js_obj(ad, "manifest"), "name", "")); n++; }
       ci++; }
     ai++; }
-  if (!n && max > 0) { int sr = !strcmp(type, "series"); def_set(&out[0], "Popular", sr ? "series" : "movie", sr ? CINEMETA "/catalog/series/top" : CINEMETA "/catalog/movie/top", NULL, 1, sr ? "dcs" : "dcm"); if (addon) copy_str(addon[0], 64, "Cinemeta"); n = 1; }
   return n;
 }
 /* the catalog behind a Discover def (its key "dc<addon>_<catalog>") */
@@ -231,16 +235,10 @@ void sb_disc_with_genre(CatalogDef *d, const char *genre) {
   else if (genre && *genre) addon_extra_add(ex, sizeof ex, "genre", genre);
   copy_str(d->extra, sizeof d->extra, ex); def_url(d);
 }
-/* Discover: Cinemeta's trending and top rated, its genres (the ones its manifest offers), then every installed catalog */
-int sb_disc_defs(CatalogDef *out, int max) {
-  const char *defs[3][4] = { { "Trending · Movies", "movie", CINEMETA "/catalog/movie/top", "d_m_top" }, { "Trending · Series", "series", CINEMETA "/catalog/series/top", "d_s_top" }, { "Top Rated · Movies", "movie", CINEMETA "/catalog/movie/imdbRating", "d_m_ir" } };
-  const char *genres[5] = { "Action", "Comedy", "Sci-Fi", "Drama", "Horror" };
-  int n = 0;
-  for (int i = 0; i < 3 && n < max; i++) def_set(&out[n++], defs[i][0], defs[i][1], defs[i][2], NULL, 1, defs[i][3]);
-  for (int i = 0; i < 5 && n < max; i++) { char ex[64] = "", key[16]; addon_extra_add(ex, sizeof ex, "genre", genres[i]); snprintf(key, sizeof key, "d_g_%d", i); def_set(&out[n++], genres[i], "movie", CINEMETA "/catalog/movie/top", ex, 1, key); }
-  if (n < max) n += board_defs(out + n, max - n, 0);
-  return n;
-}
+/* Discover: every catalog of the account */
+int sb_disc_defs(CatalogDef *out, int max) { return board_defs(out, max, 0); }
+/* the live catalogs alone (a provider has hundreds: more than Home's rows) */
+int sb_live_defs(CatalogDef *out, int max) { liveOnly = 1; int n = board_defs(out, max, 0); liveOnly = 0; return n; }
 /* Discover's filters: a type ("" films and series, "movie", "series") and a genre ("" any). With a genre: every
    installed catalog of that type that offers it and can be asked with it alone, asked with it (Cinemeta's when none) */
 static int type_ok(const char *t, const char *want) { return *want ? !strcmp(t, want) : (!strcmp(t, "movie") || !strcmp(t, "series")); }
@@ -259,8 +257,6 @@ int sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre
         def_set(&out[n], title, ct, path, ex, addon_cat_extra(cat, "skip", NULL, NULL, NULL), key); def_q(&out[n], aq); n++; }
       ci++; }
     ai++; }
-  if (!n) { const char *ty[2] = { "movie", "series" }; for (int i = 0; i < 2 && n < max; i++) { if (!type_ok(ty[i], type)) continue; char ex[200] = "", path[200], key[16]; addon_extra_add(ex, sizeof ex, "genre", genre); snprintf(path, sizeof path, CINEMETA "/catalog/%s/top", ty[i]); snprintf(key, sizeof key, "fc_%d", i);
-      def_set(&out[n++], i ? "Popular · Series" : "Popular · Movies", ty[i], path, ex, 1, key); } }
   return n;
 }
 /* the genres the installed catalogs of that type offer (each once, in the order met); a short list when none says */
@@ -269,8 +265,6 @@ int sb_disc_genres(char (*out)[48], int max, const char *type) {
   if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad)) continue; const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat;
     if (cats) cJSON_ArrayForEach(cat, cats) { const cJSON *opts = NULL, *o; if (!type_ok(js_str(cat, "type", ""), type) || !addon_cat_extra(cat, "genre", NULL, &opts, NULL) || !opts || !addon_cat_accepts(cat, G, 1)) continue;
       cJSON_ArrayForEach(o, opts) { if (!cJSON_IsString(o) || !o->valuestring[0] || n >= max) continue; int dup = 0; for (int i = 0; i < n && !dup; i++) dup = !strcasecmp(out[i], o->valuestring); if (!dup) snprintf(out[n++], 48, "%s", o->valuestring); } } }
-  if (!n) { static const char *const D[] = { "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror", "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western" };
-    for (int i = 0; i < (int)(sizeof D / sizeof *D) && n < max; i++) snprintf(out[n++], 48, "%s", D[i]); }
   return n;
 }
 void sb_meta_line(const cJSON *m, char *out, size_t cap) {
@@ -433,10 +427,6 @@ int sb_search_defs(const char *q, CatalogDef *out, int max) {
       if (!ctype || !cid || !addon_cat_accepts(cat, SN, 1) || n >= max) continue;
       char path[SB_ADDON_REQ], te[96], ie[300], ex[300] = ""; addon_urlenc(ctype, te, sizeof te); addon_urlenc(cid, ie, sizeof ie); snprintf(path, sizeof path, "%s/catalog/%s/%s", base, te, ie);
       addon_extra_add(ex, sizeof ex, "search", q); def_set(&out[n], js_str(cat, "name", ""), ctype, path, ex, 0, ""); def_q(&out[n], aq); n++; } }
-  /* no addon that searches (signed out: none installed; or every one switched off): Cinemeta's own, as Home and Discover
-     fall back to it (its suggestions came, and a search then asked nobody: a blank page) */
-  if (!n) { const char *ty[2] = { "movie", "series" }; for (int i = 0; i < 2 && n < max; i++) { char ex[300] = "", path[200], key[16]; addon_extra_add(ex, sizeof ex, "search", q); snprintf(path, sizeof path, CINEMETA "/catalog/%s/top", ty[i]); snprintf(key, sizeof key, "sc_%d", i);
-      def_set(&out[n++], i ? "Series" : "Movies", ty[i], path, ex, 1, key); } }
   return n;
 }
 
@@ -444,7 +434,7 @@ int sb_search_defs(const char *q, CatalogDef *out, int max) {
 const char *sb_poster_of(const Item *it, char *buf, size_t cap) { if (getenv("SB_POSTER_FAIL")) { snprintf(buf, cap, "https://invalid.invalid/poster/%s.jpg", it->id); return buf; } /* (development: every poster fails, to see the stand-ins) */
   if (it->poster[0]) { copy_str(buf, cap, it->poster);
     if (find_in(buf, "images.metahub.space/poster/")) { replace_in(buf, cap, "/poster/small/", "/poster/medium/"); replace_in(buf, cap, "/poster/large/", "/poster/medium/"); /* small is WebP; medium is JPEG */ }
-    else if (find_in(buf, "image.tmdb.org/t/p/")) { const char *k[] = { "/t/p/w500/", "/t/p/w780/", "/t/p/w1280/", "/t/p/original/" }; for (int i = 0; i < 4; i++) replace_in(buf, cap, k[i], "/t/p/w342/"); }
+    else if (find_in(buf, "image.tmdb.org/t/p/")) { const char *k[] = { "/t/p/w500/", "/t/p/w780/", "/t/p/w1280/", "/t/p/original/" }; for (int i = 0; i < 4; i++) replace_in(buf, cap, k[i], art_hd ? "/t/p/w780/" : "/t/p/w342/"); }
     return buf; }
   if (sb_is_imdb(it->id)) { snprintf(buf, cap, "https://images.metahub.space/poster/medium/%s/img", it->id); return buf; }
   buf[0] = 0; return buf;
@@ -455,13 +445,13 @@ static const char *bg_of(const Item *it, char *buf, size_t cap) {
 }
 /* a wide card's backdrop (430 wide, 460 focused): a source at least that wide, never smaller (TMDB's w300 and
    metahub's small were stretched 1.5 times and showed their blocks); the decode scales it to the card */
-const char *sb_bg_small(const Item *it, char *buf, size_t cap) { bg_of(it, buf, cap); /* a card's backdrop: Metahub's small one (480x270, ~12 KB, against ~600 KB for the 1920x1080 medium: the reference app's choice for cards; the disk cache keeps fifty times more of them) */
+const char *sb_bg_small(const Item *it, char *buf, size_t cap) { bg_of(it, buf, cap); if (!strncmp(buf, ART_SCHEME "b/", 10)) { if (!art_hd) buf[8] = 's'; return buf; } /* a card's backdrop: Metahub's small one (480x270, ~12 KB, against ~600 KB for the 1920x1080 medium: the reference app's choice for cards; the disk cache keeps fifty times more of them) */
   if (find_in(buf, "images.metahub.space/background/")) { const char *k[] = { "/background/medium/", "/background/large/" }; for (int i = 0; i < 2; i++) replace_in(buf, cap, k[i], "/background/small/"); }
   else if (find_in(buf, "image.tmdb.org/t/p/")) { const char *k[] = { "/t/p/w300/", "/t/p/w500/", "/t/p/w1280/", "/t/p/original/" }; for (int i = 0; i < 4; i++) replace_in(buf, cap, k[i], "/t/p/w780/"); }
   return buf; }
 const char *sb_bg_mid(const Item *it, char *buf, size_t cap) { bg_of(it, buf, cap);
   if (find_in(buf, "images.metahub.space/background/")) { const char *k[] = { "/background/small/", "/background/large/" }; for (int i = 0; i < 2; i++) replace_in(buf, cap, k[i], "/background/medium/"); }
-  else if (find_in(buf, "image.tmdb.org/t/p/")) replace_in(buf, cap, "/t/p/original/", "/t/p/w1280/");
+  else if (find_in(buf, "image.tmdb.org/t/p/")) { if (art_hd) replace_in(buf, cap, "/t/p/w1280/", "/t/p/original/"); else replace_in(buf, cap, "/t/p/original/", "/t/p/w1280/"); } /* (the original: up to 3840x2160) */
   return buf; }
 const char *sb_logo_of(const Item *it, char *buf, size_t cap) { if (it->logo[0]) copy_str(buf, cap, it->logo); else if (sb_is_imdb(it->id)) snprintf(buf, cap, "https://images.metahub.space/logo/medium/%s/img", it->id); else buf[0] = 0; return buf; }
 /* "2h 10min", "130 min", "1 h 5 m" (a year or a year span is not a count of minutes) */
@@ -537,7 +527,7 @@ static void meta_rescue(MetaReq *r) {
 static void meta_try(MetaReq *r);
 /* an addon's address as the logs may say it: what kind of host, never the address (it carries the person's setup and keys) */
 const char *sb_host_class(const char *u) {
-  if (!u || !*u) return "?"; if (!strncmp(u, CINEMETA, strlen(CINEMETA))) return "cinemeta"; const char *h = strstr(u, "://"); h = h ? h + 3 : u; size_t hl = strcspn(h, "/:?#");
+  if (!u || !*u) return "?"; if (!strncmp(u, IPTV_SCHEME, 7)) return "the IPTV account"; if (!strncmp(u, CINEMETA, strlen(CINEMETA))) return "cinemeta"; const char *h = strstr(u, "://"); h = h ? h + 3 : u; size_t hl = strcspn(h, "/:?#");
   char host[128]; snprintf(host, sizeof host, "%.*s", (int)(hl < 127 ? hl : 127), h); for (char *c = host; *c; c++) *c = (char)tolower((unsigned char)*c);
   if (!strcmp(host, "localhost") || !strncmp(host, "127.", 4)) return "localhost";
   if (!strncmp(host, "192.168.", 8) || !strncmp(host, "10.", 3) || (!strncmp(host, "172.", 4) && atoi(host + 4) >= 16 && atoi(host + 4) <= 31) || strstr(host, ".local")) return "self-hosted (home network)";
@@ -603,11 +593,7 @@ void lib_invalidate(void) { libVer++; }
 static void on_person(void) { scrobble_reload(); tw_reload(); traktrows_forget(); libVer++; notify_refresh(); }
 void sb_profiles_init(void) { profiles_on_switch(on_person); profsync_init(); }
 unsigned lib_version(void) { return libVer; }
-static void push_raw(cJSON *it) { /* to the account's library (callers say it is the real one) */
-  const char *ak = sb_auth_key(); if (!ak) return;
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", ak); cJSON_AddStringToObject(o, "collection", "libraryItem"); cJSON *ch = cJSON_CreateArray(); cJSON_AddItemToArray(ch, cJSON_Duplicate(it, 1)); cJSON_AddItemToObject(o, "changes", ch);
-  char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); net_post_json(STREMIO_API "/api/datastorePut", body, NULL, NULL); free(body);
-}
+static void push_raw(cJSON *it) { (void)it; } /* (the IPTV edition: the library stays on this TV, there is no server for it) */
 static void push_item(cJSON *it) { if (store_person_on()) { profcarry_lib_changed(it); return; } /* an extra profile's library is its own: nothing of it reaches the account's (profiles rule 2) */ push_raw(it); }
 /* an item of the real library (the root's lib, whoever is in use): kept and sent */
 static void root_save(cJSON *it) { char iso[40]; now_iso(iso, sizeof iso); cJSON_DeleteItemFromObjectCaseSensitive(it, "_mtime"); cJSON_AddStringToObject(it, "_mtime", iso); libVer++; push_raw(it); }
@@ -977,53 +963,10 @@ static int lib_migrate_legacy(void) {
 }
 unsigned sb_lib_sync_age(void) { return libSyncT ? SDL_GetTicks() - libSyncT : 0xffffffffu; }
 
-/* two-way sync with the account, newest _mtime wins */
-typedef struct { void (*cb)(int, void *); void *ud; int changed; char (*ids)[SB_ID]; int nwant, at; } PullReq; /* ids: every title the account has newer, newest first */
-static void pull_next(PullReq *r);
-static void on_pull_get(int st, const unsigned char *b, size_t n, void *ud) {
-  PullReq *r = ud; cJSON *j = st == 200 ? net_json(b) : NULL; sb_session_check(j); const cJSON *items = js_arr(j, "result"), *it;
-  if (items) cJSON_ArrayForEach(it, items) { const char *id = js_str(it, "_id", NULL); if (id && !sb_hidden_id(id) && !(!strcmp(js_str(it, "type", ""), "other") && js_bool(it, "removed", 0) && !js_bool(it, "temp", 0))) { cJSON_DeleteItemFromObjectCaseSensitive(root_lib(), id); /* (another app\'s hidden entry, or ours under another account: never kept) */ cJSON_AddItemToObject(root_lib(), id, cJSON_Duplicate(it, 1)); r->changed = 1; } }
-  net_json_free(j); pull_next(r);
-}
-static void pull_next(PullReq *r) {
-  if (r->at >= r->nwant) { if (lib_migrate_legacy()) r->changed = 1; if (r->changed) { libVer++; store_root_set_node("lib", store_root_node("lib")); store_flush(); } libSyncing = 0; profcarry_fetch(); fprintf(stderr, "[lib] sync done: %d titles taken from the account, %d in the library\n", r->nwant, cJSON_GetArraySize(root_lib())); if (r->cb) r->cb(r->changed, r->ud); free(r->ids); free(r); return; }
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", sb_auth_key()); cJSON_AddStringToObject(o, "collection", "libraryItem"); cJSON *ids = cJSON_CreateArray();
-  for (int k = 0; k < 100 && r->at < r->nwant; k++, r->at++) cJSON_AddItemToArray(ids, cJSON_CreateString(r->ids[r->at]));
-  cJSON_AddItemToObject(o, "ids", ids); cJSON_AddBoolToObject(o, "all", 0); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o);
-  net_post_json(STREMIO_API "/api/datastoreGet", body, on_pull_get, r); free(body);
-}
-typedef struct { char id[SB_ID]; double mt; } Want; /* a title the account has newer, and when it changed there */
-static int want_newer(const void *a, const void *b) { double x = ((const Want *)a)->mt, y = ((const Want *)b)->mt; return x < y ? 1 : x > y ? -1 : 0; }
-static void on_pull_meta(int st, const unsigned char *b, size_t n, void *ud) {
-  PullReq *r = ud; cJSON *j = st == 200 ? net_json(b) : NULL; sb_session_check(j); const cJSON *rows = js_arr(j, "result");
-  if (!rows) { net_json_free(j); libSyncing = 0; int ch = lib_migrate_legacy(); if (ch) { store_root_set_node("lib", store_root_node("lib")); store_flush(); } if (r->cb) r->cb(ch, r->ud); free(r); return; }
-  cJSON *lib = root_lib(); const cJSON *row; cJSON *remote = cJSON_CreateObject();
-  /* what the account has newer than us */
-  int nrows = cJSON_GetArraySize(rows); Want *wants = malloc(sizeof(Want) * (size_t)(nrows > 0 ? nrows : 1)); int nw = 0; /* (a library of thousands: every one of them, not the first 2000) */
-  if (!wants) { net_json_free(j); libSyncing = 0; if (r->cb) r->cb(0, r->ud); free(r); return; }
-  cJSON_ArrayForEach(row, rows) { if (!cJSON_IsArray(row) || cJSON_GetArraySize(row) < 2) continue; const char *id = cJSON_GetArrayItem(row, 0)->valuestring; double mt = tms(cJSON_GetArrayItem(row, 1)); if (!id || sb_hidden_id(id)) { profcarry_seen(id, mt); continue; } /* (the app's hidden entries: never taken into the library; the carrier, when on, reads them) */
-    cJSON_AddNumberToObject(remote, id, mt); cJSON *loc = cJSON_GetObjectItemCaseSensitive(lib, id);
-    if ((!loc || tms(cJSON_GetObjectItemCaseSensitive(loc, "_mtime")) < mt) && nw < nrows) { copy_str(wants[nw].id, sizeof wants[nw].id, id); wants[nw].mt = mt; nw++; } }
-  /* what we have newer than the account (or it never saw) */
-  cJSON *push = cJSON_CreateArray(); int np = 0, npAll = 0; const cJSON *it; /* sent 100 to a request, all of them (it stopped at the first 100) */
-  cJSON_ArrayForEach(it, lib) { const char *id = js_str(it, "_id", NULL); if (!id || sb_hidden_id(id) || !strcmp(js_str(it, "type", ""), "other")) continue; const cJSON *rm = cJSON_GetObjectItemCaseSensitive(remote, id);
-    int go = rm ? tms(cJSON_GetObjectItemCaseSensitive(it, "_mtime")) > rm->valuedouble : (!js_bool(it, "removed", 0) || js_bool(it, "temp", 0));
-    if (go) { cJSON_AddItemToArray(push, cJSON_Duplicate(it, 1)); np++; npAll++; }
-    if (np == 100) { cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", sb_auth_key()); cJSON_AddStringToObject(o, "collection", "libraryItem"); cJSON_AddItemToObject(o, "changes", push); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); net_post_json(STREMIO_API "/api/datastorePut", body, NULL, NULL); free(body); push = cJSON_CreateArray(); np = 0; } }
-  if (np) { cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", sb_auth_key()); cJSON_AddStringToObject(o, "collection", "libraryItem"); cJSON_AddItemToObject(o, "changes", push); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); net_post_json(STREMIO_API "/api/datastorePut", body, NULL, NULL); free(body); push = cJSON_CreateArray(); np = 0; } /* the last batch, after the loop: a skipped last entry (type other, an origin: one) left up to 99 unsent (found by the phone session) */
-  cJSON_Delete(push);
-  cJSON_Delete(remote);
-  /* newest first, every one (it took the newest 500 a sync: a library of thousands filled in over many syncs) */
-  qsort(wants, (size_t)nw, sizeof *wants, want_newer);
-  r->ids = malloc(sizeof *r->ids * (size_t)(nw ? nw : 1)); r->nwant = r->ids ? nw : 0; for (int i = 0; i < r->nwant; i++) copy_str(r->ids[i], sizeof r->ids[i], wants[i].id); r->at = 0; free(wants);
-  fprintf(stderr, "[lib] sync: %d titles on the account, %d newer there, %d sent\n", nrows, nw, npAll);
-  net_json_free(j); pull_next(r);
-}
+/* the library lives on this TV: nothing to bring down. Old items are still put right once a start */
 void sb_pull_library(void (*cb)(int, void *), void *ud) {
-  const char *ak = sb_auth_key(); if (!ak || libSyncing) { if (cb) cb(0, ud); return; }
-  libSyncing = 1; libSyncT = SDL_GetTicks();
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", ak); cJSON_AddStringToObject(o, "collection", "libraryItem"); char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o);
-  PullReq *r = calloc(1, sizeof *r); r->cb = cb; r->ud = ud; net_post_json(STREMIO_API "/api/datastoreMeta", body, on_pull_meta, r); free(body);
+  libSyncT = SDL_GetTicks(); int ch = sb_signed_in() ? lib_migrate_legacy() : 0; if (ch) { libVer++; store_root_set_node("lib", store_root_node("lib")); store_flush(); }
+  if (cb) cb(ch, ud);
 }
 
 /* ---- streams ------------------------------------------------------------------------------- */
@@ -1187,24 +1130,16 @@ void sb_remember_stream(const char *id, const char *vid, const Stream *s) {
   store_set_node("streams", all);
 }
 
-/* ---- search suggestions (IMDb's autocomplete) ----------------------------------------------- */
+/* ---- search suggestions (the provider's own titles) ------------------------------------------ */
 typedef struct { void (*cb)(ItemList *, char[6][128], int, void *); void *ud; } SugReq;
 static void on_sug(int st, const unsigned char *b, size_t n, void *ud) {
-  SugReq *r = ud; cJSON *j = st == 200 ? net_json(b) : NULL; const cJSON *d = js_arr(j, "d"), *x;
-  ItemList *l = calloc(1, sizeof *l); l->items = calloc(16, sizeof(Item)); char names[6][128]; int nn = 0;
-  if (d) cJSON_ArrayForEach(x, d) { if (l->n >= 12) break; const char *id = js_str(x, "id", ""), *qid = js_str(x, "qid", ""); if (strncmp(id, "tt", 2)) continue;
-    const char *type = (!strcmp(qid, "tvSeries") || !strcmp(qid, "tvMiniSeries")) ? "series" : (!strcmp(qid, "movie") || !strcmp(qid, "tvMovie") || !strcmp(qid, "tvSpecial") || !strcmp(qid, "short") || !strcmp(qid, "video")) ? "movie" : NULL; if (!type) continue;
-    Item *it = &l->items[l->n++]; memset(it, 0, sizeof *it); copy_str(it->id, sizeof it->id, id); copy_str(it->type, sizeof it->type, type); copy_str(it->name, sizeof it->name, js_str(x, "l", ""));
-    const char *img = js_str(js_obj(x, "i"), "imageUrl", NULL); if (img) { copy_str(it->poster, sizeof it->poster, img); char *v = strstr(it->poster, "._V1_."); if (v) { char ext[8]; copy_str(ext, sizeof ext, v + 5); snprintf(v, sizeof it->poster - (v - it->poster), "._V1_QL75_UX300_%s", ext); } }
-    else snprintf(it->poster, sizeof it->poster, "https://images.metahub.space/poster/medium/%s/img", id);
-    double y = js_num(x, "y", 0); if (y) snprintf(it->metaLine, sizeof it->metaLine, "%d", (int)y);
-    if (nn < 6) { int dup = 0; for (int i = 0; i < nn; i++) if (!strcasecmp(names[i], it->name)) dup = 1; if (!dup) copy_str(names[nn++], 128, it->name); } }
-  if (!d) l->total = -1; /* no answer */
+  SugReq *r = ud; (void)n; cJSON *j = st == 200 ? net_json(b) : NULL; const cJSON *ms = js_arr(j, "metas"); char names[6][128]; int nn = 0;
+  ItemList *l = ms ? list_from_metas(ms, "movie", 12) : calloc(1, sizeof *l); if (!ms) l->total = -1; /* no answer */
+  for (int i = 0; i < l->n && nn < 6; i++) { int dup = 0; for (int k = 0; k < nn; k++) if (!strcasecmp(names[k], l->items[i].name)) dup = 1; if (!dup) copy_str(names[nn++], 128, l->items[i].name); }
   net_json_free(j); r->cb(l, names, nn, r->ud); free(r);
 }
 void sb_suggest(const char *q, void (*cb)(ItemList *, char[6][128], int, void *), void *ud) {
-  char s[128]; copy_str(s, sizeof s, q); for (char *p = s; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32;
-  char first = (s[0] >= 'a' && s[0] <= 'z') || (s[0] >= '0' && s[0] <= '9') ? s[0] : 'x'; char enc[400]; urlenc(s, enc, sizeof enc);
-  char url[600]; snprintf(url, sizeof url, "https://v3.sg.media-imdb.com/suggestion/%c/%s.json", first, enc);
-  SugReq *r = malloc(sizeof *r); r->cb = cb; r->ud = ud; net_get_first(url, on_sug, r); /* (ahead of the rows' requests, as net.h says; an older answer is dropped by its token. From taljeri's #121) */
+  IptvLogin l; memset(&l, 0, sizeof l); acct_load(&l); char enc[400], key[24], url[600]; urlenc(q, enc, sizeof enc); iptv_key(&l, key, sizeof key);
+  snprintf(url, sizeof url, IPTV_SCHEME "%s/suggest/any/%s.json", key, enc);
+  SugReq *r = malloc(sizeof *r); r->cb = cb; r->ud = ud; net_get_first(url, on_sug, r); /* (ahead of the rows' requests, as net.h says; an older answer is dropped by its token) */
 }

@@ -44,6 +44,7 @@ int net_post_sync(const char *url, const char *const *headers, const void *body,
    failed, -1 when the sink stopped it. */
 typedef int (*NetSink)(const unsigned char *p, size_t n, void *ud);
 int      net_stream_sync(const char *url, int timeoutMs, NetSink sink, void *ud);
+int      net_stream_sync_z(const char *url, int timeoutMs, NetSink sink, void *ud); /* the same, compressed on the way when the server can */
 
 /* A GET (head: a HEAD) passed on as it arrives, with extra request headers (one "Name: value" per line): hs gets each
    header line of every hop (a status line starts a hop), sink the body as for net_stream_sync; it gives up after

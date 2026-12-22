@@ -353,7 +353,7 @@ static void draw(void) { if (!W.open) return; int lv = gfx_live_shapes(1); draw_
 static void draw_(void) {
   if (!W.open) return;
   float a = ease_apply(EASE_OUT, W.in.v);
-  gfx_opacity_push(a); gfx_rect(0, 0, SB_W, SB_H, PAGE); orbs_draw_col(&W.co, 0.9f, glow_col(1.0f), glow_col(0.8f)); gfx_opacity_pop();
+  gfx_opacity_push(a); gfx_rect(0, 0, SB_W, SB_H, PAGE); orbs_draw_col(&W.co, 0.9f, col_mix(glow_col(1.0f) | 0xff000000u, 0xffc98f78u, 0.75f), col_mix(glow_col(0.8f) | 0xff000000u, 0xff8a9460u, 0.75f)); gfx_opacity_pop();
   if (!W.choosing || W.chooseAt == 0) { gfx_opacity_push(a);
     float t = W.modeAt > 0 ? xf_t() : 1; int moving = W.modeAt > 0 && app_now() - W.modeAt < XF; /* (the face still on its way between pages) */
     if (t < 1 && W.prev != W.mode) { gfx_opacity_push(1 - t); /* the page before, going */
@@ -479,7 +479,7 @@ void whos_player_badge(void) {
   const Profile *p = profiles_get(B.id); if (!p || p->del) return;
   float a = (float)(t < 0.4 ? t / 0.4 : t > 5.8 ? (6.5 - t) / 0.7 : 1); a = clampf(a, 0, 1); int rtl = app_rtl();
   const float d = 72; float nw = text_width(name_of(p), 28, 700, 0), w = d + 20 + nw + 28, h = d + 16, x = rtl ? SB_W - 48 - w : 48, y = 48 - 10 * (1 - a);
-  gfx_opacity_push(a); gfx_rrect(x, y, w, h, h / 2, RGBA(14, 12, 22, 190)); FaceLife l = { 0, 0.1f, 0, 0 };
+  gfx_opacity_push(a); gfx_rrect(x, y, w, h, h / 2, RGBA(0x0f, 0x0d, 0x0c, 190)); FaceLife l = { 0, 0.1f, 0, 0 };
   face_draw(p->seed, p->pal, rtl ? x + w - 8 - d / 2 : x + 8 + d / 2, y + h / 2, d, &l, 1);
   text_draw(name_of(p), rtl ? x + w - 8 - d - 20 : x + 8 + d + 20, y + h / 2 - text_line_height(28) / 2.0f, 28, 700, WHITE_A(240), 0, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
   gfx_opacity_pop(); }

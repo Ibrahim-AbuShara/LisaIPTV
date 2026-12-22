@@ -6,6 +6,7 @@
 #include "core/net.h"
 #include "core/store.h"
 #include "core/tmdb.h"
+#include "core/art.h"
 #include "core/json.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,7 +72,7 @@ typedef struct Img {
   int wantTex;                                  /* someone draws it (a picture only asked for its colours is never uploaded) */
   unsigned lastUse;
   int fails; double failAt; int gone;           /* failed loads so far, and when the last one failed: asked again, it tries once more after a wait; gone: the host said it does not exist (never asked again) */
-  double askAt, evictAt, readyAt; int shown; int pfOnly; unsigned seq; int saveLater; /* readyAt: when its decode was done (an on-screen one may wait a moment for the ones before it) */ /* saveLater: its small copy is written once the decode slot is free (corners after) */ /* pfOnly: only a look-ahead asked for it so far (nothing draws it yet); seq: when it was last queued */             /* askAt: when it was first asked for (the wait until it shows is measured); evictAt: when it was last let go; shown: it has been on screen once (no fade again) */
+  double askAt, evictAt, readyAt; int shown; int pfOnly; unsigned seq; int saveLater, noKeep; /* noKeep: a stand-in, asked for again next time; readyAt: when its decode was done (an on-screen one may wait a moment for the ones before it) */ /* saveLater: its small copy is written once the decode slot is free (corners after) */ /* pfOnly: only a look-ahead asked for it so far (nothing draws it yet); seq: when it was last queued */             /* askAt: when it was first asked for (the wait until it shows is measured); evictAt: when it was last let go; shown: it has been on screen once (no fade again) */
   struct Img *next;
 } Img;
 #define BUCKETS 1024
@@ -167,6 +168,10 @@ static void load_(Img *im) {
   size_t len = 0; unsigned char *data = cache_read(key, 14 * 86400, &len);
   int fromNet = 0;
   if (!data && !strncmp(im->src, "file://", 7)) { FILE *f = fopen(im->src + 7, "rb"); if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); if (n > 0) { data = malloc(n); len = fread(data, 1, n, f); } fclose(f); } } /* a bundled picture */
+  else if (!data && !strncmp(im->src, ART_SCHEME, 8)) { char nk[2100]; snprintf(nk, sizeof nk, "neg:%s", im->src); char np[1200]; /* sharper artwork (core/art.c) */
+    if (cache_file(nk, 86400, np, sizeof np)) { im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; }
+    int st, keep; data = art_fetch(im->src, &len, &st, &keep); fromNet = keep; im->noKeep = !keep;
+    if (!data && st == 404) { cache_write(nk, (const unsigned char *)"1", 1); im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; } } /* (a title with no logo: common, no word of it in the log) */
   else if (!data) { char nk[2100]; snprintf(nk, sizeof nk, "neg:%s", im->src); char np[1200];
     if (cache_file(nk, 86400, np, sizeof np)) { __atomic_add_fetch(&stNeg, 1, __ATOMIC_RELAXED); im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; } /* missing yesterday: not asked again for a day */
     int st; data = net_fetch_sync(im->src, &len, &st, 20000); fromNet = 1;
@@ -184,7 +189,7 @@ static void load_(Img *im) {
   __atomic_add_fetch(fromNet ? &stNet : &stOrig, 1, __ATOMIC_RELAXED);
   dec_enter(); decode_part(im, data, len, fromNet, key); dec_leave();
   if (im->saveLater) { im->saveLater = 0; /* the small copy's encoding (tens of ms on the TV) no longer holds one of the two decode slots */
-    if (im->px) { small_save(im, im->px, im->pw, im->ph); if (im->fit >= 0) round_corners(im->px, im->pw, im->ph, im->radius); } }
+    if (im->px) { if (!im->noKeep) small_save(im, im->px, im->pw, im->ph); if (im->fit >= 0) round_corners(im->px, im->pw, im->ph, im->radius); } }
 }
 #if defined(SB_WEBOS) || defined(SB_TIZEN)
 /* (from Samsung, wp-tizen c116528) the system's libjpeg-turbo (the TV's own picture loaders use it on Tizen; on webOS when the TV has it, else stb as before): a JPEG poster decoded at a half,
@@ -279,7 +284,7 @@ int img_init(const char *dir) {
   return 1;
 }
 static float drawScale = 1.0f;
-void img_set_draw_scale(float sc) { drawScale = sc > 0 && sc < 1 ? sc : 1.0f; }
+void img_set_draw_scale(float sc) { drawScale = sc <= 0 ? 1.0f : sc > 2 ? 2.0f : sc; art_hd = drawScale > 1.1f; } /* (above 1: a surface with more pixels than 1080p, up to 4K, gets pictures to match) */
 void img_set_budget_mb(int mb) { budgetBytes = (long)mb * 1024 * 1024; }
 int img_budget_mb(void) { return (int)(budgetBytes / (1024 * 1024)); }
 void img_queue_stats(int *queued, int *waiting) { pthread_mutex_lock(&mu); *queued = qn; *waiting = dn; pthread_mutex_unlock(&mu); }
@@ -306,7 +311,8 @@ static Img *request_as(const char *key, const char *src, int w, int h, int fit, 
     if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && !im->tex && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; enqueue(im); } } /* it was loaded for its colours only (or let go): now load it to draw */
     return im; }
   if (pfMode && usedBytes > budgetBytes * 9 / 10) return NULL; /* a look-ahead never crowds out what is on screen */
-  if (drawScale < 1) { w = (int)(w * drawScale + 0.999f); h = (int)(h * drawScale + 0.999f); radius *= drawScale; }
+  if (drawScale > 1 && w == 1280 && h == 720) { w = 1920; h = 1080; } /* (a backdrop is drawn over the whole screen) */
+  if (drawScale != 1) { w = (int)(w * drawScale + 0.999f); h = (int)(h * drawScale + 0.999f); radius *= drawScale; }
   im = calloc(1, sizeof *im); im->url = strdup(key); im->src = key == src ? im->url : strdup(src); im->hash = hs; im->w = w; im->h = h; im->fit = fit; im->radius = radius; im->lastUse = frameNo; im->askAt = mono_s();
   im->wantTex = 1; im->pfOnly = pfMode;
   im->next = table[hs % BUCKETS]; table[hs % BUCKETS] = im;
@@ -378,9 +384,14 @@ int img_loaded(const char *url) { Img *im = find(url, fnv(url)); return im && im
 #if defined(SB_TIZEN)
 #define UP_BUDGET (1024L * 1024) /* a Samsung's Mali takes ~170 KB a millisecond (measured on a Tizen 5.5 set): ~6 ms a frame */
 #else
-#define UP_BUDGET (320L * 1024) /* this TV converts ~100 KB a millisecond for its GPU: ~3 ms a frame */
+#define UP_BUDGET UP_TV
 #endif
-#define UP_URGENT (768L * 1024) /* a backdrop: in a few frames, as before (its fade waits for the whole picture) */
+#if !defined(SB_WEBOS) && !defined(SB_TIZEN)
+#define UP_TV (4096L * 1024) /* (a computer) */
+#else
+#define UP_TV (320L * 1024) /* this TV converts ~100 KB a millisecond for its GPU: ~3 ms a frame */
+#endif
+#define UP_URGENT (UP_TV > 768L * 1024 ? UP_TV : 768L * 1024) /* a backdrop: in a few frames, as before (its fade waits for the whole picture) */
 static int upLog = -1; /* SB_UPLOG: each upload's size and time (development) */
 static void up_log(const char *what, long bytes, Uint64 t0) { if (upLog < 0) upLog = getenv("SB_UPLOG") != NULL; if (!upLog) return; double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency(); fprintf(stderr, "[up] %s %ld KB %.1f ms\n", what, bytes / 1024, ms); }
 static Img *upCur;

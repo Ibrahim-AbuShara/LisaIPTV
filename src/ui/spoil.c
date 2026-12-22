@@ -36,7 +36,7 @@ int spoil_hidden(const char *seriesId, const char *vid, int watched, const char 
 int spoil_blurable(const char *src) { return src && *src && !img_shaped_failed(src, BW, BH, 0, 11); }
 void spoil_picture(const char *src, float x, float y, float w, float h, float r) {
   GLuint t = src && *src ? img_get_shaped(src, BW, BH, 0, 11) : 0; /* blurred once as it decodes: drawn up, soft as a lens out of focus, a little darker */
-  if (t) { gfx_image(t, x, y, w, h, r, RGB(178, 178, 186), 0, 0, 1, 1); return; }
+  if (t) { gfx_image(t, x, y, w, h, r, RGB(0xb6, 0xb3, 0xaa), 0, 0, 1, 1); return; }
   if (src && *src && !img_shaped_failed(src, BW, BH, 0, 11)) ph_picture(0, x, y, w, h, r, WHITE_A(255)); /* on its way: the waiting glass */
   else ph_surface(x, y, w, h, r);
 }

@@ -74,7 +74,7 @@ static void draw(void) {
   gfx_opacity_push(a); sglass_draw(&glass, 0, 0, SB_W, SB_H, 0); gfx_rect(0, 0, SB_W, SB_H, col_alpha(PAGE, 0.86f)); orbs_draw(&C.co, 0.9f); gfx_opacity_pop();
   float x = SB_W / 2 - CW / 2, y = SB_H / 2 - CH / 2, sc = 0.965f + 0.035f * a;
   gfx_opacity_push(a); gfx_scale_push(sc, sc, SB_W / 2, SB_H / 2);
-  gfx_shadow(x, y + 24, CW, CH, 44, 60, BLACK_A(120)); gfx_rrect(x, y, CW, CH, 44, RGBA(30, 26, 44, 220)); orbs_draw_in(&C.co, 0.35f, x, y, CW, CH, 44); gfx_rrect_v(x, y, CW, CH, 44, WHITE_A(22), WHITE_A(4)); gfx_ring(x, y, CW, CH, 44, 1.2f, WHITE_A(40));
+  gfx_shadow(x, y + 24, CW, CH, 44, 60, BLACK_A(120)); gfx_rrect(x, y, CW, CH, 44, RGBA(0x21, 0x1d, 0x19, 220)); orbs_draw_in(&C.co, 0.35f, x, y, CW, CH, 44); gfx_rrect_v(x, y, CW, CH, 44, WHITE_A(22), WHITE_A(4)); gfx_ring(x, y, CW, CH, 44, 1.2f, WHITE_A(40));
   float pad = 120, tx = rtl ? x + CW - pad : x + pad; const char *tt = title_t(), *ln = line_t();
   int n1 = text_wrap_count(tt, TW, 2, TPX, 800, -0.5f), n2 = text_wrap_count(ln, TW, 3, MPX, 500, 0); if (n1 < 1) n1 = 1; if (n2 < 1) n2 = 1;
   float HH = 38 * HS, blk = ICON + 22 + n1 * TLH + 20 + n2 * MLH + 48 + HH, ty = y + CH / 2 - blk / 2;

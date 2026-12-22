@@ -1,4 +1,5 @@
 #include "core/live.h"
+#include "core/iptv.h"
 #include "core/app.h"
 #include "core/i18n.h"
 #include "core/json.h"
@@ -18,17 +19,17 @@
 int live_type(const char *type) { return type && (!strcmp(type, "tv") || !strcmp(type, "channel")); }
 
 /* ---- the channels: every live catalog's list ---- */
-#define MAXCAT 64
+#define MAXCAT 480 /* (a provider's live categories) */
 /* a channel kept small (thousands of them: a full card's fields would be megabytes), made into a card when it is used */
 static struct { CatalogDef def; LiveCh *ch; int n, cap, skip; } cats[MAXCAT]; /* skip: where the next page starts */ static int ncat; static unsigned catGen; static double catAt = -1e9;
 static double now_s(void) { return SDL_GetTicks() / 1000.0; }
-#define MAXCH 1000 /* channels kept per catalog */
+#define MAXCH 2000 /* channels kept per catalog */
 static void ch_of(const Item *it, LiveCh *c) { snprintf(c->id, sizeof c->id, "%s", it->id); snprintf(c->type, sizeof c->type, "%s", it->type); snprintf(c->name, sizeof c->name, "%s", it->name);
-  snprintf(c->logo, sizeof c->logo, "%s", it->logo); snprintf(c->poster, sizeof c->poster, "%s", it->poster[0] ? it->poster : it->background); }
+  const char *lg = it->logo[0] ? it->logo : it->poster[0] ? it->poster : it->background; if (strlen(lg) < sizeof c->logo) snprintf(c->logo, sizeof c->logo, "%s", lg); else c->logo[0] = 0; c->poster[0] = 0; } /* (an address cut short leads nowhere) */
 void live_item(const LiveCh *c, Item *it) { memset(it, 0, sizeof *it); snprintf(it->id, sizeof it->id, "%s", c->id); snprintf(it->type, sizeof it->type, "%s", c->type[0] ? c->type : "tv"); snprintf(it->name, sizeof it->name, "%s", c->name);
   snprintf(it->logo, sizeof it->logo, "%s", c->logo); snprintf(it->poster, sizeof it->poster, "%s", c->poster); snprintf(it->background, sizeof it->background, "%s", c->poster); }
-static void *ctok(int k) { return (void *)(uintptr_t)(((uintptr_t)(catGen & 0x3ffffff) << 6) | (uintptr_t)k); }
-static int cok(void *ud, int *k) { uintptr_t t = (uintptr_t)ud; *k = (int)(t & 63); return (unsigned)(t >> 6) == (catGen & 0x3ffffff) && *k < ncat; }
+static void *ctok(int k) { return (void *)(uintptr_t)(((uintptr_t)(catGen & 0x3fffff) << 9) | (uintptr_t)k); }
+static int cok(void *ud, int *k) { uintptr_t t = (uintptr_t)ud; *k = (int)(t & 511); return (unsigned)(t >> 9) == (catGen & 0x3fffff) && *k < ncat; }
 static int cat_add(int i, const ItemList *l) { /* the answer's channels, each once; how many were new */
   int add = 0; if (cats[i].n + l->n > cats[i].cap) { int nc = cats[i].n + l->n + 64; if (nc > MAXCH) nc = MAXCH; LiveCh *g = realloc(cats[i].ch, sizeof(LiveCh) * (size_t)nc); if (!g) return 0; cats[i].ch = g; cats[i].cap = nc; }
   /* each once: the ids already there in a hash (every one against every one was 250 000 comparisons for a page of 500) */
@@ -53,7 +54,7 @@ static void on_cat(ItemList *l, int cached, void *ud) {
   (void)cached; if (cats[i].def.skip && got) sb_catalog_page(&cats[i].def, cats[i].skip, on_page, ctok(i)); /* its next pages (the cached copy too: a fresh one comes only when it differs) */
 }
 void live_refresh(int force) {
-  static CatalogDef all[128]; static unsigned lastSig; int n = sb_home_defs(all, 128), k = 0;
+  static CatalogDef all[MAXCAT]; static unsigned lastSig; int n = sb_live_defs(all, MAXCAT), k = 0;
   unsigned sig = 2166136261u; for (int i = 0; i < n; i++) if (live_type(all[i].type)) for (const char *p = all[i].url; *p; p++) sig = (sig ^ (unsigned char)*p) * 16777619u; /* (the live catalogs the addons offer now) */
   if (!force && now_s() - catAt < 600 && sig == lastSig) return; /* (asked again every 10 minutes, or at once when the addons changed: one turned off or removed takes its channels with it) */
   lastSig = sig; catAt = now_s(); catGen++;
@@ -204,6 +205,7 @@ static int seg_ok(const char *pl, const char *plUrl, const char *hdrs) {
 /* a stream sends a picture: a media playlist whose newest segment is media; a master one: one of its first three
    variants that is (one dead rendition no longer condemns the others); any other body that is not text */
 static int works(const Stream *s) {
+  if (iptv_is_stream(s->url)) return 1; /* the account's own: taken as it is. Asking for it first opens a second connection, and most accounts allow one; a dead one goes to the next in the player */
   if (!strncmp(s->url, "ytid:", 5)) return 1; /* (YouTube: played by the TV's own way) */
   if (strncmp(s->url, "http", 4)) return 0;
   const char *hd = s->hdrs[0] ? s->hdrs : NULL;
@@ -410,6 +412,7 @@ int live_reach(const char *id) { if (!id || !*id) return 0;
 static struct { char id[SB_ID], type[16]; } PV[32]; static int npv;
 static struct { unsigned tok; char id[SB_ID]; double t0; int on, done; pthread_mutex_t mu; Stream s[MAXS]; int ns, next, busy, found; } PR = { .mu = PTHREAD_MUTEX_INITIALIZER };
 void live_probe_visible(const char *const *ids, const char *const *types, int n) {
+  n = 0; (void)ids; (void)types; /* (the IPTV edition: never tried in the background, each try is a connection of the account) */
   if (n > 32) n = 32; npv = n; for (int i = 0; i < n; i++) { snprintf(PV[i].id, sizeof PV[i].id, "%s", ids[i]); snprintf(PV[i].type, sizeof PV[i].type, "%s", types[i] && *types[i] ? types[i] : "tv"); } }
 static void pr_kick(void);
 static void *pr_run(void *arg) {

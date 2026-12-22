@@ -60,8 +60,8 @@ static struct {
 static int rows_of(void) { return (NK + SCOLS - 1) / SCOLS; }
 static int key_at(int r, int c) { if (r < rows_of()) return r * SCOLS + c; return NK + (c / 2 < 2 ? c / 2 : 2); } /* the last row: Space, backspace, (clear) */
 static void live(void);
-/* a link instead of words: a stream address or a magnet link, played as it is */
-static int is_link(const char *s) { while (*s == ' ') s++; return !strncasecmp(s, "http://", 7) || !strncasecmp(s, "https://", 8) || !strncasecmp(s, "magnet:", 7); }
+/* a link instead of words: a stream address, played as it is */
+static int is_link(const char *s) { while (*s == ' ') s++; return !strncasecmp(s, "http://", 7) || !strncasecmp(s, "https://", 8); }
 static void link_label(char *out, size_t cap);
 static void link_set(const char *u) { while (*u == ' ') u++; snprintf(S.link, sizeof S.link, "%s", u); char *e = S.link + strlen(S.link); while (e > S.link && (e[-1] == ' ' || e[-1] == '\n' || e[-1] == '\r')) *--e = 0;
   { char nm[200]; link_label(nm, sizeof nm); snprintf(S.q, sizeof S.q, "%.40s", nm); } S.livePending = 0; live(); } /* (the field says what it is, never a cut address) */
@@ -183,8 +183,6 @@ static void live(void) {
 static void cat_go(void) {
   char q[48]; snprintf(q, sizeof q, "%s", S.q); char *e = q + strlen(q); while (e > q && e[-1] == ' ') *--e = 0; const char *p = q; while (*p == ' ') p++;
   static CatalogDef defs[NCAT]; int n = sb_search_defs(p, defs, NCAT); /* (static: each holds its addon's whole address) */
-  if (!n) { char enc[200]; urlenc(p, enc, sizeof enc); const char *ty[2] = { "movie", "series" }; /* no installed catalog searches: Cinemeta's */
-    for (int i = 0; i < 2; i++) { memset(&defs[n], 0, sizeof defs[n]); snprintf(defs[n].type, sizeof defs[n].type, "%s", ty[i]); snprintf(defs[n].url, sizeof defs[n].url, CINEMETA "/catalog/%s/top/search=%s.json", ty[i], enc); n++; } }
   for (int c = 0; c < S.ncat; c++) itemlist_clear(&S.cat[c]); S.ncat = n; for (int c = 0; c < n; c++) S.catDone[c] = S.catFail[c] = 0;
   fprintf(stderr, "[search] a query of %d character(s) in %d catalog(s)\n", (int)strlen(p), n); /* (never the words typed: the log may be shared) */
   for (int c = 0; c < n; c++) sb_catalog_url(defs[c].url, defs[c].type, 20, on_cat, (void *)(uintptr_t)(((uintptr_t)(S.tok & 0x7ffffff) << 5) | (uintptr_t)c));
@@ -370,7 +368,7 @@ static void draw(void) {
     int gone = !srcs[i][0] || (tex[i] == 0 && img_shaped_failed(srcs[i], 236, 354, 16, 0)); /* (no poster to be had: its stand-in, never an empty card) */
     if (is_lnk(it)) { char nm[200]; link_label(nm, sizeof nm); /* a link: the play mark on the app's glass, what it is under it */
       gfx_rrect(x, y, 236, 354, 16, WHITE_A(pass ? 40 : 24)); gfx_ring(x, y, 236, 354, 16, 1.2f, WHITE_A(40));
-      gfx_circle(x + 118, y + 140, 50, pass ? WHITE_A(245) : WHITE_A(60)); icon_draw("play", x + 118 - 22 + 4, y + 140 - 22, 44, pass ? RGBA(18, 17, 26, 255) : WHITE_A(240));
+      gfx_circle(x + 118, y + 140, 50, pass ? WHITE_A(245) : WHITE_A(60)); icon_draw("play", x + 118 - 22 + 4, y + 140 - 22, 44, pass ? RGBA(0x15, 0x12, 0x10, 255) : WHITE_A(240));
       text_draw_wrapped(nm, x + 118, y + 224, 196, 3, 22, 600, WHITE_A(220), 0, ALIGN_CENTER, 28); }
     else if (gone && ra > 0) card_standin(it, x, y, 236, 354, 16, 0, is_coll(it) ? 44 : 0); /* (a collection: its tag stays clear) */
     else if (ra < 1 && !is_lnk(it)) { if (gone) ph_surface(x, y, 236, 354, 16); else ph_picture(0, x, y, 236, 354, 16, WHITE_A(255)); } /* (its turn not come: the waiting surface) */

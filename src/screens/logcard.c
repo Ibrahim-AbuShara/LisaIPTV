@@ -121,10 +121,10 @@ static void draw(void) {
     float gw = (fw - 24) / 2, gh = 58, gp = 12;
     for (int i = 0; i < NREASON; i++) { int col = i / RROWS, row = i % RROWS, on = i == C.sel; float bx = rtl ? x + W - P - gw - col * (gw + 24) : x + P + col * (gw + 24), by = ty + row * (gh + gp);
       gfx_rrect(bx, by, gw, gh, gh / 2, on ? WHITE_A(240) : WHITE_A(22)); hit_act(bx, by, gw, gh, on_pick, i, 0);
-      text_draw(T(RL[i]), rtl ? bx + gw - 28 : bx + 28, by + gh / 2 - text_line_height(26) / 2.0f, 26, on ? 700 : 500, on ? RGBA(18, 17, 26, 255) : WHITE_A(230), 0, gw - 56, al); }
+      text_draw(T(RL[i]), rtl ? bx + gw - 28 : bx + 28, by + gh / 2 - text_line_height(26) / 2.0f, 26, on ? 700 : 500, on ? RGBA(0x15, 0x12, 0x10, 255) : WHITE_A(230), 0, gw - 56, al); }
     { float ny = ty + RROWS * (gh + gp) + 6, nx = x + P; int on = C.sel == NOTE_ROW; /* the optional line, under the reasons */
       gfx_rrect(nx, ny, fw, gh, gh / 2, on ? WHITE_A(240) : WHITE_A(22)); hit_act(nx, ny, fw, gh, on_note, 0, 0);
-      const char *nt = note[0] ? note : T("Add a note (optional)"); uint32_t nc = on ? RGBA(18, 17, 26, note[0] ? 255 : 150) : WHITE_A(note[0] ? 230 : 140);
+      const char *nt = note[0] ? note : T("Add a note (optional)"); uint32_t nc = on ? RGBA(0x15, 0x12, 0x10, note[0] ? 255 : 150) : WHITE_A(note[0] ? 230 : 140);
       icon_draw("pf_edit", rtl ? nx + fw - 28 - 26 : nx + 28, ny + gh / 2 - 13, 26, nc);
       float tw2 = fw - 56 - 40; text_draw(nt, rtl ? nx + fw - 28 - 40 : nx + 28 + 40, ny + gh / 2 - text_line_height(24) / 2.0f, 24, note[0] ? 500 : 400, nc, 0, tw2, al);
     }
@@ -136,7 +136,7 @@ static void draw(void) {
       float px = SB_W / 2 - pw / 2, py = y + H / 2 - ph / 2 + 12 * (1 - k);
       hit_act(x, y, W, H, on_note_close, 0, 0); /* (a click outside its card closes it) */
       gfx_opacity_push(k); gfx_rrect(x, y, W, H, 32, BLACK_A(110));
-      gfx_shadow(px, py + 20, pw, ph, 26, 60, BLACK_A(150)); gfx_rrect(px, py, pw, ph, 26, RGBA(24, 22, 34, 250)); gfx_ring(px, py, pw, ph, 26, 1, WHITE_A(34));
+      gfx_shadow(px, py + 20, pw, ph, 26, 60, BLACK_A(150)); gfx_rrect(px, py, pw, ph, 26, RGBA(0x1b, 0x17, 0x15, 250)); gfx_ring(px, py, pw, ph, 26, 1, WHITE_A(34));
       float qx2 = rtl ? px + pw - 40 - QW : px + 40, qy2 = py + 40, t0x = rtl ? px + pw - 40 - QW - 36 : px + 40 + QW + 36, ty3 = py + 40;
       if (noteOk) qr_draw(noteUrl, qx2, qy2, QW, 14, 10); else { gfx_rrect(qx2, qy2, QW, QW, 14, WHITE_A(16)); text_draw_wrapped(T("No internet connection"), qx2 + QW / 2, qy2 + QW / 2 - 30, QW - 20, 2, 22, 500, WHITE_A(200), 0, ALIGN_CENTER, 30); }
       text_draw(T("Add a note (optional)"), t0x, ty3, 30, 700, WHITE_A(255), 0, tw3, al); ty3 += text_line_height(30) + 12;

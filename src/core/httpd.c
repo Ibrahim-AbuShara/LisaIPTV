@@ -1,4 +1,5 @@
 #include "core/httpd.h"
+#include "core/iptv.h"
 #include "core/app.h"
 #include "core/i18n.h"
 #include <stdio.h>
@@ -36,7 +37,9 @@ static int (*keyFn)(const char *key), (*traktFn)(const char *key), (*tsFn)(const
 
 /* the pages speak the app's language: its translations of these, taken when a screen asks for the server
    (the server thread never reads the dictionaries, which a language change rebuilds) */
-static const char *PK[] = { "Search on TV", "Search on your TV", "What you type shows up on the TV as you type.", "Film or series", "Sent", "Can\xe2\x80\x99t reach the TV",
+static const char *PK[] = { "Sign in to your IPTV", "Type the server address, username and password from your provider, or paste its playlist link (M3U) as the server.", "Server address", "Username", "Password", "Sign in",
+  "It goes straight to your TV over your own network, and stays there.", "Enter server, username and password", "Sent. Look at your TV.", "That is not a server address",
+  "Search on TV", "Search on your TV", "What you type shows up on the TV as you type.", "Film or series", "Sent", "Can\xe2\x80\x99t reach the TV",
   "Titles and descriptions", "Titles and descriptions in your language", "Paste your TMDB API key (or API Read Access Token). Get one at", "It stays on your TV.",
   "API key", "Save", "Checking\xe2\x80\xa6", "Saved. You can close this page.", "TMDB didn\xe2\x80\x99t accept this key.",
   "Ratings and reviews", "Ratings and reviews from Trakt", "Paste your Trakt Client ID. To get one:", "open", "sign in, then Settings \xe2\x80\xba Your API Apps \xe2\x80\xba New Application. Any name; as the redirect URI paste",
@@ -85,7 +88,7 @@ static void head(Buf *b, const char *title) {
   /* the page in the app's accent (the colour chosen in Settings) */
   char acc[8], acc2[8], accR[24]; snprintf(acc, sizeof acc, "#%06x", (unsigned)(ACC & 0xffffff)); snprintf(acc2, sizeof acc2, "#%06x", (unsigned)(ACC2 & 0xffffff));
   snprintf(accR, sizeof accR, "%u,%u,%u", (unsigned)((ACC >> 16) & 255), (unsigned)((ACC >> 8) & 255), (unsigned)(ACC & 255));
-  b_s(b, "<title>"); hx(b, title); b_s(b, "</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, "}body{margin:0;background:#0c0b11;color:#fff;font:17px -apple-system,Segoe UI,Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;display:flex;flex-direction:column;align-items:center;padding:52px 20px;text-align:center}"
+  b_s(b, "<title>"); hx(b, title); b_s(b, "</title><style>:root{--a:"); b_s(b, acc); b_s(b, ";--a2:"); b_s(b, acc2); b_s(b, ";--ar:"); b_s(b, accR); b_s(b, "}body{margin:0;background:#0e0c0a;color:#fff;font:17px -apple-system,Segoe UI,Roboto,\"Noto Sans Arabic\",Tahoma,sans-serif;display:flex;flex-direction:column;align-items:center;padding:52px 20px;text-align:center}"
     "h1{font-size:22px;margin:0 0 6px}p{margin:0 0 24px;color:#a9a3c0;max-width:520px;line-height:1.5}a{color:var(--a2)}input{width:100%;max-width:520px;box-sizing:border-box;font-size:19px;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none}"
     "button{margin-top:14px;font-size:18px;font-weight:700;padding:14px 34px;border:0;border-radius:14px;background:var(--a);color:#fff}small{margin-top:14px;color:#a9a3c0}"
     /* the TV's two soft glows behind the page, slowly turning; sending, they sweep up towards the TV */
@@ -109,7 +112,7 @@ static void search_page(Buf *b) {
     "q.addEventListener(\"input\",function(){clearTimeout(t);t=setTimeout(send,250);});q.addEventListener(\"keydown\",function(e){if(e.keyCode===13){clearTimeout(t);send();q.blur();}});</script>");
   /* a playback link: pasted here, it plays on the TV at once (a stream address or a magnet link) */
   b_s(b, "<p style=\"margin-top:28px\">"); hx(b, pt("Or paste your playback link: it plays on the TV right away.")); b_s(b, "</p>");
-  b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6  /  magnet:?\xe2\x80\xa6\"><button id=\"pl\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\"></small><script>"
+  b_s(b, "<input id=\"l\" dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" inputmode=\"url\" placeholder=\"https://\xe2\x80\xa6\"><button id=\"pl\">"); hx(b, pt("Play on TV")); b_s(b, "</button><small id=\"ls\"></small><script>"
     "var l=document.getElementById(\"l\"),ls=document.getElementById(\"ls\");function play(){var v=l.value.trim();if(!v)return;var x=new XMLHttpRequest();x.open(\"GET\",location.pathname+\"/p?url=\"+encodeURIComponent(v));"
     "x.onload=function(){ls.textContent=x.status===204?"); js(b, pt("Playing on the TV")); b_s(b, ":"); js(b, pt("That is not a playback link")); b_s(b, ";};x.onerror=function(){ls.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();l.blur();}"
     "document.getElementById(\"pl\").addEventListener(\"click\",play);l.addEventListener(\"keydown\",function(e){if(e.keyCode===13)play();});</script></body></html>");
@@ -157,7 +160,7 @@ static void qparam(const char *q, const char *name, char *out, size_t cap) {
    characters and <> as spaces, broken UTF-8 dropped */
 static void clean_text_n(const char *in, char *out, size_t cap, int limit) {
   size_t o = 0; int units = 0; const unsigned char *s = (const unsigned char *)in; while (*s == ' ') s++;
-  int lim = limit > 0 ? limit : !strncasecmp((const char *)s, "http://", 7) || !strncasecmp((const char *)s, "https://", 8) || !strncasecmp((const char *)s, "magnet:", 7) ? 2000 : 80;
+  int lim = limit > 0 ? limit : !strncasecmp((const char *)s, "http://", 7) || !strncasecmp((const char *)s, "https://", 8) ? 2000 : 80;
   while (*s && units < lim) {
     unsigned c = *s; int n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0, ok = n > 0;
     for (int i = 1; ok && i < n; i++) if ((s[i] & 0xc0) != 0x80) ok = 0;
@@ -176,6 +179,34 @@ static void ts_page(Buf *b) {
     "x.open(\"GET\",location.pathname+\"/set?key=\"+encodeURIComponent(k.value.trim()));x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Saved. You can close this page.")); b_s(b, ":"); js(b, pt("That doesn\xe2\x80\x99t look like an address.")); b_s(b, ";};"
     "x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};x.send();};</script></body></html>");
 }
+/* the IPTV account typed on the phone (screens/login.c). Sent as a POST's body: never in an address */
+static struct { int seq; char server[512], user[128], pass[128]; } iptvIn;
+static void login_page(Buf *b) {
+  head(b, pt("Sign in to your IPTV")); b_s(b, "<h1>"); hx(b, pt("Sign in to your IPTV")); b_s(b, "</h1><p>"); hx(b, pt("Type the server address, username and password from your provider, or paste its playlist link (M3U) as the server.")); b_s(b, "</p>");
+  static const char *const ID[3] = { "sv", "us", "pw" }, *const PH[3] = { "Server address", "Username", "Password" };
+  for (int i = 0; i < 3; i++) { b_s(b, "<input dir=\"ltr\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" style=\"margin-bottom:12px\" id=\""); b_s(b, ID[i]); b_s(b, i == 0 ? "\" inputmode=\"url\" placeholder=\"" : i == 2 ? "\" type=\"password\" placeholder=\"" : "\" placeholder=\""); hx(b, pt(PH[i])); b_s(b, "\">"); }
+  b_s(b, "<button id=\"b\">"); hx(b, pt("Sign in")); b_s(b, "</button><small id=\"s\"></small><p>"); hx(b, pt("It goes straight to your TV over your own network, and stays there.")); b_s(b, "</p><script>"
+    "function e(i){return document.getElementById(i)}var s=e(\"s\");e(\"b\").onclick=function(){var a=e(\"sv\").value.trim(),u=e(\"us\").value.trim(),p=e(\"pw\").value.trim();"
+    "if(!a||((!u||!p)&&a.indexOf(\"username=\")<0)){s.textContent="); js(b, pt("Enter server, username and password")); b_s(b, ";return}"
+    "var x=new XMLHttpRequest();x.open(\"POST\",location.pathname+\"/set\");x.setRequestHeader(\"Content-Type\",\"application/x-www-form-urlencoded\");"
+    "x.onload=function(){s.textContent=x.status===204?"); js(b, pt("Sent. Look at your TV.")); b_s(b, ":"); js(b, pt("That is not a server address")); b_s(b, ";};x.onerror=function(){s.textContent="); js(b, pt("Can\xe2\x80\x99t reach the TV")); b_s(b, ";};"
+    "x.send(\"server=\"+encodeURIComponent(a)+\"&user=\"+encodeURIComponent(u)+\"&pass=\"+encodeURIComponent(p));};</script></body></html>");
+}
+/* POST .../login/set: the body, up to its Content-Length (4 KB at most) */
+static void login_set(int fd, char *req, size_t got) {
+  char *e = strstr(req, "\r\n\r\n"), *cl = strcasestr(req, "\r\ncontent-length:"); size_t want = cl ? (size_t)strtoul(cl + 17, NULL, 10) : 0; char body[4097]; size_t n = 0;
+  if (!e || !want || want > 4096) { reply(fd, 400, NULL, NULL, 0); return; }
+  e += 4; n = got - (size_t)(e - req); if (n > want) n = want; memcpy(body, e, n);
+  while (n < want) { ssize_t r = recv(fd, body + n, want - n, 0); if (r <= 0) break; n += (size_t)r; } body[n] = 0;
+  char sv[512], us[128], pw[128]; qparam(body, "server", sv, sizeof sv); qparam(body, "user", us, sizeof us); qparam(body, "pass", pw, sizeof pw);
+  IptvLogin l; if (n < want || !iptv_login_parse(sv, us, pw, &l) || !l.user[0] || !l.pass[0]) { reply(fd, 400, NULL, NULL, 0); return; }
+  pthread_mutex_lock(&mu); iptvIn.seq++; snprintf(iptvIn.server, sizeof iptvIn.server, "%s", l.server); snprintf(iptvIn.user, sizeof iptvIn.user, "%s", l.user); snprintf(iptvIn.pass, sizeof iptvIn.pass, "%s", l.pass); pthread_mutex_unlock(&mu); reply(fd, 204, NULL, NULL, 0);
+}
+/* what a phone sent, once: seq is the last one taken (the answer: the newest). -1: only which one is the newest */
+int httpd_login_take(int seq, char *server, size_t sc, char *user, size_t uc, char *pass, size_t pc) {
+  server[0] = user[0] = pass[0] = 0; pthread_mutex_lock(&mu); int n = iptvIn.seq;
+  if (seq >= 0 && n != seq) { snprintf(server, sc, "%s", iptvIn.server); snprintf(user, uc, "%s", iptvIn.user); snprintf(pass, pc, "%s", iptvIn.pass); }
+  memset(iptvIn.server, 0, sizeof iptvIn.server); memset(iptvIn.user, 0, sizeof iptvIn.user); memset(iptvIn.pass, 0, sizeof iptvIn.pass); pthread_mutex_unlock(&mu); return n; }
 /* Share logs' note (screens/logcard.c): typed here instead of with the TV's keyboard, on the TV as it is typed */
 static void note_page(Buf *b) {
   head(b, pt("Report a bug / Share logs")); b_s(b, "<style>textarea{width:100%;max-width:520px;min-height:130px;box-sizing:border-box;font:19px inherit;padding:16px 18px;border-radius:14px;border:2px solid var(--a);background:#16131f;color:#fff;outline:none;resize:vertical}</style><h1>"); hx(b, pt("Report a bug / Share logs")); b_s(b, "</h1><p>"); hx(b, pt("What you type shows up on the TV as you type.")); b_s(b, "</p>");
@@ -189,13 +220,14 @@ static void handle(int fd) {
   while (got < MAX_REQ) { ssize_t r = recv(fd, req + got, MAX_REQ - got, 0); if (r <= 0) break; got += (size_t)r; req[got] = 0; if (strstr(req, "\r\n\r\n") || strstr(req, "\n\n")) break; }
   req[got] = 0;
   char *sp1 = strchr(req, ' '), *sp2 = sp1 ? strchr(sp1 + 1, ' ') : NULL;
+  if (sp1 && sp2 && !strncmp(req, "POST /t/", 8) && !strncmp(req + 8, tok, 16) && !strncmp(req + 24, "/login/set ", 11)) { login_set(fd, req, got); return; }
   if (!sp1 || !sp2 || strncmp(req, "GET ", 4)) { reply(fd, 404, NULL, NULL, 0); return; }
   *sp2 = 0; char *target = sp1 + 1, *q = strchr(target, '?'); if (q) *q++ = 0;
   /* /t/<token>, then nothing, /q, /tmdb, /tmdb/set, /trakt or /trakt/set */
   const char *rest = NULL;
   if (!strncmp(target, "/t/", 3) && strlen(target) >= 19 && !strncmp(target + 3, tok, 16)) {
     rest = target + 19;
-    if (*rest && strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts") && strcmp(rest, "/ts/set") && strcmp(rest, "/note") && strcmp(rest, "/note/set")) rest = NULL; }
+    if (*rest && strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts") && strcmp(rest, "/ts/set") && strcmp(rest, "/note") && strcmp(rest, "/note/set") && strcmp(rest, "/login")) rest = NULL; }
   if (!rest) { if (!strncmp(target, "/t/", 3) || !strcmp(target, "/")) { Buf b = { 0 }; pthread_mutex_lock(&mu); stale_page(&b); pthread_mutex_unlock(&mu); reply(fd, 404, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p); } else reply(fd, 404, NULL, NULL, 0); return; }
   if (strcmp(rest, "/q") && strcmp(rest, "/p") && strcmp(rest, "/tmdb/set") && strcmp(rest, "/trakt/set") && strcmp(rest, "/ts/set") && strcmp(rest, "/note/set")) { pthread_mutex_lock(&mu); hits++; pthread_mutex_unlock(&mu); } /* a code was opened */
   if (!strcmp(rest, "/ts/set")) { char key[1024]; qparam(q, "key", key, sizeof key); pthread_mutex_lock(&mu); int (*fn)(const char *) = tsFn; pthread_mutex_unlock(&mu); reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return; }
@@ -205,7 +237,7 @@ static void handle(int fd) {
     reply(fd, fn && fn(key) ? 204 : 400, NULL, NULL, 0); return; }
   if (!strcmp(rest, "/p")) { /* a playback link: kept for the app to play (only a link: an address or a magnet) */
     char raw[4200], t[2100]; qparam(q, "url", raw, sizeof raw); clean_text(raw, t, sizeof t);
-    int ok = !strncasecmp(t, "http://", 7) || !strncasecmp(t, "https://", 8) || !strncasecmp(t, "magnet:", 7);
+    int ok = !strncasecmp(t, "http://", 7) || !strncasecmp(t, "https://", 8);
     if (ok) { pthread_mutex_lock(&mu); plink.seq++; snprintf(plink.url, sizeof plink.url, "%s", t); pthread_mutex_unlock(&mu); }
     reply(fd, ok ? 204 : 400, NULL, NULL, 0); return; }
   if (!strcmp(rest, "/note/set")) { char raw[2400], t[600]; qparam(q, "text", raw, sizeof raw); clean_text_n(raw, t, sizeof t, 140);
@@ -215,7 +247,7 @@ static void handle(int fd) {
     pthread_mutex_lock(&mu); typed.seq++; snprintf(typed.text, sizeof typed.text, "%s", t); pthread_mutex_unlock(&mu);
     reply(fd, 204, NULL, NULL, 0); return; }
   Buf b = { 0 };
-  pthread_mutex_lock(&mu); if (!strcmp(rest, "/tmdb")) tmdb_page(&b); else if (!strcmp(rest, "/trakt")) trakt_page(&b); else if (!strcmp(rest, "/ts")) ts_page(&b); else if (!strcmp(rest, "/note")) note_page(&b); else search_page(&b); pthread_mutex_unlock(&mu);
+  pthread_mutex_lock(&mu); if (!strcmp(rest, "/tmdb")) tmdb_page(&b); else if (!strcmp(rest, "/trakt")) trakt_page(&b); else if (!strcmp(rest, "/ts")) ts_page(&b); else if (!strcmp(rest, "/note")) note_page(&b); else if (!strcmp(rest, "/login")) login_page(&b); else search_page(&b); pthread_mutex_unlock(&mu);
   reply(fd, 200, "Content-Type: text/html; charset=utf-8\r\n", b.p, b.n); free(b.p);
 }
 static void *conn_main(void *arg) {

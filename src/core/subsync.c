@@ -300,7 +300,7 @@ static void rank(SubSync *j) {
 }
 /* OpenSubtitles asked with the file's hash: the entries it found by the hash */
 static void by_hash(SubSync *j) {
-  SubQuery *q = &j->q; char ex[600] = "", n[32]; addon_extra_add(ex, sizeof ex, "videoHash", q->hash);
+  SubQuery *q = &j->q; if (!sb_is_imdb(q->vid)) return; char ex[600] = "", n[32]; addon_extra_add(ex, sizeof ex, "videoHash", q->hash);
   if (q->size > 0) { snprintf(n, sizeof n, "%.0f", q->size); addon_extra_add(ex, sizeof ex, "videoSize", n); }
   char url[2400]; addon_url(url, sizeof url, "https://opensubtitles-v3.strem.io", "subtitles", q->type, q->vid, ex);
   size_t len = 0; unsigned char *b = fetch(j, url, 2u << 20, &len); if (!b) return;

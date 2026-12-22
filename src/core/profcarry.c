@@ -87,8 +87,7 @@ static Job *jobs, **jobsTail = &jobs; static Res *res; static int worker;
 static int gotOnce, readsPending; static volatile int writeFailed, writeTaken;
 static void on_put(int st, const unsigned char *b, size_t n, void *ud) { (void)b; (void)n; (void)ud; if (st != 200) writeFailed = 1; else writeTaken = 1; } /* (taken: what was written is kept as sent only now, profcarry's tick) */
 static void put(const char *key, cJSON *changes) { if (!key[0] || !cJSON_GetArraySize(changes)) { cJSON_Delete(changes); return; }
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", key); cJSON_AddStringToObject(o, "collection", "libraryItem"); cJSON_AddItemToObject(o, "changes", changes);
-  char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); net_post_json(STREMIO_API "/api/datastorePut", body, on_put, NULL); free(body); }
+  cJSON_Delete(changes); on_put(200, NULL, 0, NULL); } /* (the IPTV edition: no account server; profiles stay on this TV) */
 static void *work(void *u) { (void)u;
   for (;;) { pthread_mutex_lock(&qmu); while (!jobs) pthread_cond_wait(&qcv, &qmu); Job *j = jobs; jobs = j->next; if (!jobs) jobsTail = &jobs; pthread_mutex_unlock(&qmu);
     const cJSON *e;
@@ -133,12 +132,7 @@ static void on_get(int st, const unsigned char *b, size_t n, void *ud) { (void)n
   if (took) { CLOG("[carry] %d changes from plain entries\n", took); profcarry_applied(); }
   if (!r) { for (int i = 0; i < nseen; i++) seen[i].got = 0; CLOG("[carry] the account's entries could not be read: asked again at the next sync\n"); cJSON_Delete(sealed); net_json_free(j); return; } /* (not read: nothing written over them yet) */
   if (cJSON_GetArraySize(sealed)) { pthread_mutex_lock(&qmu); readsPending++; pthread_mutex_unlock(&qmu); } gotOnce = 1; submit(0, sealed); net_json_free(j); }
-void profcarry_fetch(void) {
-  if (!profcarry_on() || !sb_auth_key()) return; cJSON *ids = cJSON_CreateArray(); int n = 0;
-  for (int i = 0; i < nseen; i++) if (seen[i].mt > seen[i].got) { cJSON_AddItemToArray(ids, cJSON_CreateString(seen[i].id)); seen[i].got = seen[i].mt; if (++n == 100) break; }
-  if (!n) { gotOnce = 1; cJSON_Delete(ids); return; } /* (read already, or none there: writing may start) */
-  cJSON *o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "authKey", sb_auth_key()); cJSON_AddStringToObject(o, "collection", "libraryItem"); cJSON_AddItemToObject(o, "ids", ids); cJSON_AddBoolToObject(o, "all", 0);
-  char *body = cJSON_PrintUnformatted(o); cJSON_Delete(o); net_post_json(STREMIO_API "/api/datastoreGet", body, on_get, NULL); free(body); }
+void profcarry_fetch(void) { (void)on_get; gotOnce = 1; } /* (no account server to read from) */
 
 /* ---- writing ---- */
 static unsigned fnv(const char *s) { unsigned h = 2166136261u; for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 16777619u; return h; }

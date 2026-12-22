@@ -95,7 +95,7 @@ float meta_draw_p(const MetaParts *p, float x, float y, uint32_t color, int alig
 #define PH_SPEED 760.0f /* units a second: a light crosses a poster in about a third of a second, one every 1.8 s */
 #define PH_PEAK 0.085f  /* the light's strength at its middle: low, a gleam on frosted glass, never a white band */
 #define PH_HALF 440.0f  /* half the light's width */
-#define PH_TINT RGB(0xdc, 0xd8, 0xf2) /* a cool lavender white: the light takes the surface's hue */
+#define PH_TINT RGB(0xe0, 0xdc, 0xd1) /* a cool lavender white: the light takes the surface's hue */
 void gfx_xform_point(float *x, float *y); /* layout -> screen with the current transform (gfx.c) */
 static float ph_profile(float d) { float x = 1 - fabsf(d) / PH_HALF; if (x <= 0) return 0; return x * x * x * (x * (x * 6 - 15) + 10); } /* one wide soft swell: an S-curve (smootherstep) from the middle out, no core, no edge */
 /* the light's value (0..1) at a point of the tile (X in 0..PH_P, Y in 0..PH_VH); periodic in X */
@@ -168,7 +168,7 @@ static float ph_at(float ph, int rtl, float x, float y) {
   gfx_xform_point(&x, &y); float X = ph_lx(x, rtl) - ph; X = fmodf(X, PH_P); if (X < 0) X += PH_P;
   return ph_tile(X, clampf(y - PH_Y0, 0, PH_VH));
 }
-#define PH_SURF RGB(0x1e, 0x1c, 0x27)
+#define PH_SURF RGB(0x22, 0x1d, 0x1a)
 void ph_surface(float x, float y, float w, float h, float r) { gfx_rrect_v(x, y, w, h, r, col_mix(PH_SURF, 0xffffffffu, 0.062f), col_mix(PH_SURF, 0xffffffffu, 0.014f)); if (w > 8 && h > 8) gfx_ring(x, y, w, h, r, 1, WHITE_A(12)); }
 void ph_box(float x, float y, float w, float h, float r) {
   if (w <= 0 || h <= 0) return;
@@ -247,7 +247,7 @@ void card_prep(CardPrep *cp, const Item *it, int wide, const char *artOverride) 
 /* Home's live row: each channel a round badge (its logo on a deep gradient of its own colours), All channels the one
    marked LIVE (the accent's gradient, the live mark, a red LIVE chip), so a live row reads at a glance */
 static void logo_tint(const char *url, uint32_t *c1, uint32_t *c2) {
-  typedef struct { char url[300]; uint32_t a, b; int ok; } TC; static TC tc[128]; *c1 = RGB(44, 38, 64); *c2 = RGB(16, 14, 24); if (!url || !*url) return;
+  typedef struct { char url[300]; uint32_t a, b; int ok; } TC; static TC tc[128]; *c1 = RGB(0x30, 0x2a, 0x25); *c2 = RGB(0x12, 0x0f, 0x0e); if (!url || !*url) return;
   unsigned h = 2166136261u; for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u; TC *t = &tc[h & 127];
   if (t->ok && !strcmp(t->url, url)) { *c1 = t->a; *c2 = t->b; return; }
   Palette p; int r = img_palette(url, 64, 64, 1, &p); if (!r) return; snprintf(t->url, sizeof t->url, "%s", url); t->ok = 1; t->a = *c1; t->b = *c2;
@@ -260,7 +260,7 @@ void card_draw_round(const Item *it, float x, float y, float d) {
   if (!strcmp(it->id, LIVE_ALL_ID)) { livewall_card(x, y, d, d, r, 0); return; } /* the one marked LIVE: the channels' own wall, panning */
   /* a channel: a soft dark glass disc, its logo large on it, a faint glow of the logo's own colour behind */
   const char *art = it->logo[0] ? it->logo : it->poster[0] ? it->poster : it->background; uint32_t c1, c2; logo_tint(art, &c1, &c2);
-  gfx_rrect(x, y, d, d, r, RGBA(26, 24, 36, 235)); gfx_rrect_v(x, y, d, d, r, col_alpha(c1, 0.55f), col_alpha(c2, 0.2f)); gfx_rrect_v(x, y, d, d, r, WHITE_A(16), WHITE_A(0));
+  gfx_rrect(x, y, d, d, r, RGBA(0x1d, 0x19, 0x17, 235)); gfx_rrect_v(x, y, d, d, r, col_alpha(c1, 0.55f), col_alpha(c2, 0.2f)); gfx_rrect_v(x, y, d, d, r, WHITE_A(16), WHITE_A(0));
   float asp; GLuint t = art[0] ? img_get(art, (int)(d * 0.74f), (int)(d * 0.56f), &asp) : 0;
   if (t && asp > 0) { float lw = d * 0.7f, lh = lw / asp; if (lh > d * 0.54f) { lh = d * 0.54f; lw = lh * asp; } gfx_image(t, cx - lw / 2, cy - lh / 2, lw, lh, 0, WHITE_A(255), 0, 0, 1, 1); }
   else { /* no logo (yet): its initials on a colour of its own name, not text on black */
@@ -270,7 +270,7 @@ void card_draw_round(const Item *it, float x, float y, float d) {
       if (ch == ' ' || ch == '-' || ch == '_' || ch == '.') { w0 = 1; continue; } if (w0 && ch < 128 && isalnum(ch)) in[n++] = (char)toupper(ch); w0 = 0; }
     if (!n) snprintf(in, sizeof in, "TV");
     text_draw(in, cx, cy - text_line_height(46) / 2, 46, 800, WHITE_A(240), 1.0f, d * 0.8f, ALIGN_CENTER); }
-  if (live_pinned(it->id)) { float sx = cx + r * 0.7071f, sy = cy - r * 0.7071f; gfx_circle(sx, sy, 17, RGBA(12, 11, 17, 220)); icon_draw("star", sx - 11, sy - 11, 22, RGB(0xf5, 0xc5, 0x18)); } /* a favourite: its star on the rim */
+  if (live_pinned(it->id)) { float sx = cx + r * 0.7071f, sy = cy - r * 0.7071f; gfx_circle(sx, sy, 17, RGBA(0x0e, 0x0c, 0x0a, 220)); icon_draw("star", sx - 11, sy - 11, 22, RGB(0xf5, 0xc5, 0x18)); } /* a favourite: its star on the rim */
 }
 /* a title whose poster (or wide art) can't be had: never an empty card. Its backdrop filling the card (a poster with
    no backdrop either: a colour of its own name), darkened at the foot, the title over it in the app's type */
@@ -319,14 +319,14 @@ static int card_body(const Item *it, const CardPrep *cp, float x, float y, float
   if (live_type(it->type)) { /* a channel: LIVE, small, on dark glass in the top corner */
     static float lw; static unsigned lg; if (!lw || lg != i18n_gen()) { lg = i18n_gen(); lw = text_width(T("LIVE"), 20, 800, 1.2f); }
     float cw = 12 + 10 + 8 + lw + 13, ch = 8 + text_line_height(20), cx = rtl ? x + w - 12 - cw : x + 12;
-    gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(12, 11, 17, 199)); gfx_circle(cx + 12 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 12 + 10 + 8, y + 12 + 4, 20, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
+    gfx_rrect(cx, y + 12, cw, ch, ch / 2, RGBA(0x0e, 0x0c, 0x0a, 199)); gfx_circle(cx + 12 + 5, y + 12 + ch / 2, 5, RGB(0xef, 0x3b, 0x3b)); text_draw(T("LIVE"), cx + 12 + 10 + 8, y + 12 + 4, 20, 800, WHITE_A(255), 1.2f, 0, ALIGN_LEFT); }
   if (wide) {
     /* the name over a fade (12 15 26 padding: the inset progress line sits under it), the time left in a chip */
     float lh = text_line_height(26), gh = 12 + lh + 26;
     gfx_rrect_v(x, y + h - gh, w, gh, 0, BLACK_A(0), BLACK_A(224));
     text_draw(cp->lbl, app_rtl() ? x + w - 15 : x + 15, y + h - 26 - lh, 26, 600, WHITE_A(255), 0, w - 30, ALIGN_START);
     if (cp->left[0]) { float tw = cp->leftW, th = 10 + text_line_height(22), bx = app_rtl() ? x + 12 : x + w - 12 - tw;
-      gfx_rrect(bx, y + 12, tw, th, 11, RGBA(12, 11, 17, 199)); text_draw(cp->left, bx + 13, y + 12 + 5, 22, 700,
+      gfx_rrect(bx, y + 12, tw, th, 11, RGBA(0x0e, 0x0c, 0x0a, 199)); text_draw(cp->left, bx + 13, y + 12 + 5, 22, 700,
  WHITE_A(255), 0.2f, 0, ALIGN_LEFT); }
     if (it->progress > 0) { float bw = w - 28, pw = bw * (it->progress > 1 ? 1 : it->progress); /* inset and rounded, never edge to edge; the accent a touch lighter */
       gfx_rrect(x + 14, y + h - 13 - 6, bw, 6, 3, WHITE_A(61)); if (pw >= 1) gfx_rrect(app_rtl() ? x + 14 + bw - pw : x + 14, y + h - 13 - 6, pw, 6, 3, col_mix(ACC, 0xffffffffu, 0.2f)); }
@@ -538,7 +538,7 @@ float live_mark(float x, float y, float sc, int rtl, float *k3, int st, int row,
     int cp = (int)(18 * sc + 0.5f); text_draw(T("Checking…"), rtl ? x - 28 * sc : x + 28 * sc, ccy - text_line_height(cp) / 2, cp, 600, WHITE_A(150), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); }
   if (ka[1] > 0.01f) { gfx_opacity_push(ka[1]); uint32_t g = WHITE_A(120); float ix = rtl ? x - is : x;
     icon_draw("wn_live", ix, y, is, g);
-    for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 3.4f * sc, under ? under : RGB(10, 9, 15)); } /* the strike, cut out of the sign */
+    for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 3.4f * sc, under ? under : RGB(0x0b, 0x0a, 0x09)); } /* the strike, cut out of the sign */
     for (int i = 0; i <= 14; i++) { float t = i / 14.f; gfx_circle(ix + 4 * sc + (is - 8 * sc) * t, y + is - 4 * sc - (is - 8 * sc) * t, 1.6f * sc, g); }
     int op = (int)(18 * sc + 0.5f); if (row) text_draw(T("Off air"), rtl ? x - is - 10 * sc : x + is + 10 * sc, y + ch / 2 - text_line_height(op) / 2, op, 600, WHITE_A(140), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
     else text_draw(T("Off air"), x, y + is + 6 * sc, op, 600, WHITE_A(140), 0.3f, 0, rtl ? ALIGN_RIGHT : ALIGN_LEFT); gfx_opacity_pop(); }

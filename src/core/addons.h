@@ -8,7 +8,9 @@
 
 /* an addon's address: some carry their whole setup sealed in it (keys, the addons they wrap, the lists chosen), well past
    1 KB; held whole (cut short, every request to it was a 404). A request: that, its resource, type, id and extras */
-#define SB_ADDON_BASE 4096
+#ifndef SB_ADDON_BASE
+#define SB_ADDON_BASE 256 /* (the IPTV edition: its one source has a short address of its own, and hundreds of catalogs are held; 4096 for real addons) */
+#endif
 #define SB_ADDON_REQ (SB_ADDON_BASE + 1024)
 
 /* the addon answers /{resource}/{type}/{id} (switched on here, its manifest's rules); id NULL: any id */

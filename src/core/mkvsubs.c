@@ -1,3 +1,4 @@
+#include "core/iptv.h"
 #include "platform/plat.h"
 #include "core/mkvsubs.h"
 volatile int mkvWantPics; /* (set by the player before a film opens: picture subtitles may be drawn here whatever plays, so a file with picture tracks alone is read too) */
@@ -1047,6 +1048,7 @@ void mkv_tap_feed(void *st, const unsigned char *p, long n) {
 
 /* ---- the player's side ---- */
 static MkvSession *open_as(const char *url, double startPos, int p2p, int keysOnly) {
+  if (iptv_one_connection() && iptv_is_stream(url)) return NULL; /* (an account with one connection: the player has it. Callers take NULL as a file with nothing to read) */
   MkvSession *s = calloc(1, sizeof *s); if (!s) return NULL; s->keysOnly = keysOnly;
   s->url = strdup(url); s->p2p = p2p; s->pos = startPos > 0 ? startPos : 0; s->posAt = mono(); s->buffered = -1; s->sel = -1; s->wantN = -1; s->refs = 2;
   pthread_mutex_init(&s->mu, NULL); pthread_cond_init(&s->cv, NULL);
