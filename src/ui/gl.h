@@ -4,7 +4,9 @@
 #define SB_GL_H
 #if defined(SB_MAC)
 #  define GL_SILENCE_DEPRECATION 1
-#  if defined(SB_LINUX)
+#  if defined(SB_WIN)
+#    include "platform/win/win_gl.h"
+#  elif defined(SB_LINUX)
 #    define GL_GLEXT_PROTOTYPES 1
 #    include <GL/gl.h>
 #    include <GL/glext.h>

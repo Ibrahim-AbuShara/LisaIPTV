@@ -129,6 +129,13 @@ static const FbSpec TVFONTS[] = {
 };
 /* the Mac preview: the equivalent macOS fonts, by exact name */
 static const FbSpec MACFONTS[] = {
+#ifdef SB_WIN /* (Windows 10 and 11: those every copy has first, then the ones that come with a language) */
+  { "seguisym.ttf", C_SYM | C_EMOJI }, { "seguiemj.ttf", C_EMOJI }, { "segoeui.ttf", C_GEN, { HB_SCRIPT_HEBREW, HB_SCRIPT_GREEK, HB_SCRIPT_CYRILLIC } },
+  { "msyh.ttc", C_HAN }, { "YuGothM.ttc", C_KANA | C_HAN }, { "msgothic.ttc", C_KANA | C_HAN }, { "simsun.ttc", C_HAN }, { "malgun.ttf", C_HANGUL },
+  { "LeelawUI.ttf", 0, { HB_SCRIPT_THAI, HB_SCRIPT_KHMER, HB_SCRIPT_LAO } }, { "mmrtext.ttf", 0, { HB_SCRIPT_MYANMAR } }, { "ebrima.ttf", 0, { HB_SCRIPT_ETHIOPIC } }, { "sylfaen.ttf", 0, { HB_SCRIPT_ARMENIAN, HB_SCRIPT_GEORGIAN } },
+  { "Nirmala.ttc", 0, { HB_SCRIPT_DEVANAGARI, HB_SCRIPT_BENGALI, HB_SCRIPT_TAMIL } }, { "Nirmala.ttc", 0, { HB_SCRIPT_TELUGU, HB_SCRIPT_GUJARATI, HB_SCRIPT_GURMUKHI } }, { "Nirmala.ttc", 0, { HB_SCRIPT_KANNADA, HB_SCRIPT_MALAYALAM, HB_SCRIPT_ORIYA } }, { "Nirmala.ttc", 0, { HB_SCRIPT_SINHALA } },
+  { "Nirmala.ttf", 0, { HB_SCRIPT_DEVANAGARI, HB_SCRIPT_BENGALI, HB_SCRIPT_TAMIL } }, { "Nirmala.ttf", 0, { HB_SCRIPT_TELUGU, HB_SCRIPT_GUJARATI, HB_SCRIPT_GURMUKHI } }, { "Nirmala.ttf", 0, { HB_SCRIPT_KANNADA, HB_SCRIPT_MALAYALAM, HB_SCRIPT_ORIYA } }, { "Nirmala.ttf", 0, { HB_SCRIPT_SINHALA } },
+#else
   { "Apple Symbols.ttf", C_SYM }, { "Apple Color Emoji.ttc", C_EMOJI | C_COLOR },
   { "PingFang.ttc", C_HAN }, { "Hiragino Sans GB.ttc", C_HAN }, { "\xe3\x83\x92\xe3\x83\xa9\xe3\x82\xae\xe3\x83\x8e\xe8\xa7\x92\xe3\x82\xb4\xe3\x82\xb7\xe3\x83\x83\xe3\x82\xaf W3.ttc", C_KANA | C_HAN },
   { "AppleSDGothicNeo.ttc", C_HANGUL }, { "ThonburiUI.ttc", 0, { HB_SCRIPT_THAI } }, { "SFHebrew.ttf", 0, { HB_SCRIPT_HEBREW } },
@@ -139,6 +146,7 @@ static const FbSpec MACFONTS[] = {
   { "Supplemental/Gujarati Sangam MN.ttc", 0, { HB_SCRIPT_GUJARATI } }, { "Supplemental/Gurmukhi Sangam MN.ttc", 0, { HB_SCRIPT_GURMUKHI } },
   { "Supplemental/Kannada Sangam MN.ttc", 0, { HB_SCRIPT_KANNADA } }, { "Supplemental/Malayalam Sangam MN.ttc", 0, { HB_SCRIPT_MALAYALAM } },
   { "Supplemental/Oriya Sangam MN.ttc", 0, { HB_SCRIPT_ORIYA } }, { "Supplemental/Arial Unicode.ttf", C_SYM | C_GEN },
+#endif
 };
 static void fb_add(const char *dir, const char *name, int cls, const hb_script_t *sc) {
   if (nfb >= MAX_FB) return; FbFile *f = &fbf[nfb++]; snprintf(f->path, sizeof f->path, "%s/%s", dir, name); f->cls = cls; if (sc) memcpy(f->sc, sc, sizeof f->sc);
@@ -147,8 +155,11 @@ static int cmp_name(const void *a, const void *b) { return strcmp((const char *)
 static void fb_init(void) {
   const char *dir = getenv("SB_FONTDIR"); /* development: another folder laid out like the TV's */
   int exact = 0;
-#if defined(SB_MAC) && !defined(SB_LINUX)
+#if defined(SB_MAC) && !defined(SB_LINUX) && !defined(SB_WIN)
   if (!dir) { dir = "/System/Library/Fonts"; exact = 1; }
+#endif
+#ifdef SB_WIN
+  static char wf[300]; if (!dir) { const char *wd = getenv("WINDIR"); snprintf(wf, sizeof wf, "%s/Fonts", wd ? wd : "C:/Windows"); dir = wf; exact = 1; }
 #endif
   if (!dir) dir = "/usr/share/fonts";
   if (exact) { for (unsigned i = 0; i < sizeof MACFONTS / sizeof *MACFONTS; i++) { char p[400]; snprintf(p, sizeof p, "%s/%s", dir, MACFONTS[i].name); if (!access(p, R_OK)) fb_add(dir, MACFONTS[i].name, MACFONTS[i].cls, MACFONTS[i].sc); } return; }

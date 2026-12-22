@@ -11,7 +11,10 @@
 #include <locale.h>
 #include <unistd.h>
 #include <signal.h>
-#ifdef SB_MAC
+#ifdef SB_WIN
+#include "platform/win/plat_win.h"
+static volatile int profN;
+#elif defined(SB_MAC)
 #include <execinfo.h>
 static void on_alarm(int sig) { (void)sig; void *fr[48]; int n = backtrace(fr, 48); backtrace_symbols_fd(fr, n, 2); _exit(3); }
 static volatile int profN; /* the profiler is the TV's */
@@ -230,7 +233,9 @@ int main(int argc, char **argv) {
      says {"cast":1} (Android TV: the link's ?cast=1, or SB_LAUNCH_CAST) */
   app_launch_params(getenv("SB_LAUNCH_CAST") ? "{\"cast\":1}" : argc > 1 ? argv[1] : NULL);
   setlocale(LC_NUMERIC, "C");
-#ifdef SB_MAC
+#ifdef SB_WIN
+  /* (a crash: platform/win/plat_win.c) */
+#elif defined(SB_MAC)
   signal(SIGABRT, on_alarm); signal(SIGSEGV, on_alarm); signal(SIGBUS, on_alarm); /* a crash leaves a backtrace in the log */
   if (getenv("SB_ALARM")) { signal(SIGALRM, on_alarm); alarm(atoi(getenv("SB_ALARM"))); }
 #else
@@ -278,6 +283,9 @@ int main(int argc, char **argv) {
     if (win) SDL_DestroyWindow(win);
     gl_config(i ? 2 : 0); win = SDL_CreateWindow("LisaIPTV", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags); ctx = win ? SDL_GL_CreateContext(win) : NULL;
   }
+#ifdef SB_WIN
+  if (ctx && !win_gl_load()) return 1;
+#endif
 #ifdef SB_MAC
   if (win && getenv("SB_SHOW")) { SDL_ShowWindow(win); SDL_RaiseWindow(win); } /* (started from a terminal it could stay behind, a Dock icon with no window in view) */
 #endif
@@ -287,7 +295,10 @@ int main(int argc, char **argv) {
 #endif
   if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
   if (!ctx) { fprintf(stderr, "context: %s\n", SDL_GetError()); return 1; }
-#ifdef SB_MAC
+#ifdef SB_WIN
+  { SDL_DisplayMode dm; int hz = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(win), &dm) ? 60 : dm.refresh_rate; int every = hz > 90 ? (hz + 30) / 60 : 1; if (every > 4) every = 4; /* (a 120 or 144 Hz screen: every second frame of it) */
+    if (getenv("SB_VSYNC")) every = atoi(getenv("SB_VSYNC")); SDL_GL_SetSwapInterval(every); fprintf(stderr, "[start] a %d Hz screen, a frame every %d\n", hz, every); }
+#elif defined(SB_MAC)
   SDL_GL_SetSwapInterval(0); /* the Mac swap blocks for ever on an occluded window with vsync; the loop paces itself */
 #else
   vsyncOn = getenv("SB_VSYNC") ? atoi(getenv("SB_VSYNC")) : 0;
@@ -299,6 +310,9 @@ int main(int argc, char **argv) {
   int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
   fprintf(stderr, "[start] %s window %dx%d drawable %dx%d\n", plat_device_name(), w, h, dw, dh);
   crashrep_stage("gpu"); if (!gfx_init(dw, dh)) return 1;
+#ifdef SB_WIN
+  win_fit(win, &dw, &dh); gfx_resize(dw, dh);
+#endif
   video_set_surface(dw, dh); /* the TV reads the video plane's rectangle in the drawable's pixels (720p light: 1280x720) */
 #ifdef SB_MAC
   if (SDL_GetWindowFlags(win) & SDL_WINDOW_HIDDEN) { /* a hidden window has no screen to draw to: draw into a picture the size the window would have */
@@ -336,6 +350,9 @@ int main(int argc, char **argv) {
   Uint32 last = SDL_GetTicks(), fpsT = last; int frames = 0, fps = 0, frame = 0;
   fprintf(stderr, "[loop] start, signed in: %d\n", sb_signed_in());
   stress_init();
+#ifdef SB_WIN
+  pace_init();
+#endif
 #ifdef SB_MAC
   if (stress_on()) pace_init();
 #endif
@@ -348,7 +365,7 @@ int main(int argc, char **argv) {
       else if (e.type == SDL_KEYDOWN && ((e.key.keysym.sym == SDLK_v && (e.key.keysym.mod & (KMOD_CTRL | KMOD_GUI))) || (e.key.keysym.sym == SDLK_INSERT && (e.key.keysym.mod & KMOD_SHIFT)))) paste();
       else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) { int k = plat_map_key(&e.key);
         if (k == K_BACK && e.key.keysym.sym == SDLK_ESCAPE && e.type == SDL_KEYDOWN && SCR == SCR_LOGIN) {
-#ifdef SB_LINUX
+#if defined(SB_LINUX) || defined(SB_WIN)
           if (!e.key.repeat) exit_ask(); continue; /* (a keyboard's Esc is easily hit: asked twice) */
 #else
           app_quit();
@@ -364,6 +381,12 @@ int main(int argc, char **argv) {
           if (d >= 0) { char t[2] = { (char)('0' + d), 0 }; app_text(t); } } }
       else if (e.type == SDL_TEXTINPUT) app_text(e.text.text);
       else if (script && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL)) {} /* a scripted run: the real mouse stays out */
+#ifdef SB_WIN
+      else if (e.type == SDL_MOUSEMOTION) { float x = (float)e.motion.x, y = (float)e.motion.y; if (win_layout_point(&x, &y)) app_pointer_move(x, y); }
+      else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { float x = (float)e.button.x, y = (float)e.button.y; int in = win_layout_point(&x, &y), dn = e.type == SDL_MOUSEBUTTONDOWN;
+        if (e.button.button == SDL_BUTTON_LEFT) { if (in || !dn) app_pointer_button(dn, x, y); } else if (e.button.button == SDL_BUTTON_RIGHT || e.button.button == SDL_BUTTON_X1) app_key(K_BACK, dn, 0); } /* the right button, or the one for "back" on its side: Back */
+      else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { if (!(SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED)) { win_fit(win, &dw, &dh); gfx_resize(dw, dh); img_set_draw_scale(gfx_scale()); } }
+#endif
       else if (e.type == SDL_MOUSEMOTION) { if (e.motion.x || e.motion.y) app_pointer_move(e.motion.x * SB_W / w, e.motion.y * SB_H / h); }
       else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { if (e.button.button == SDL_BUTTON_LEFT) app_pointer_button(e.type == SDL_MOUSEBUTTONDOWN, e.button.x * SB_W / w, e.button.y * SB_H / h); }
       else if (e.type == SDL_MOUSEWHEEL) app_pointer_wheel((float)e.wheel.x, (float)e.wheel.y);
@@ -436,7 +459,11 @@ int main(int argc, char **argv) {
     Uint32 tCpu1 = SDL_GetTicks(); accPump += tCpu1 - tC;
     static int glFinishDev = -1; if (glFinishDev < 0) glFinishDev = getenv("SB_GLFINISH") != NULL; /* development: the GPU's own time shows as "gpu" */
     Uint64 tG0 = SDL_GetPerformanceCounter(); if (glFinishDev) glFinish(); Uint64 tG1 = SDL_GetPerformanceCounter();
+#ifdef SB_WIN
+    win_present(win); Uint32 tSwap = SDL_GetTicks(); if (tSwap - tCpu1 < 2 && tSwap - tP0 < 8) SDL_Delay(8); /* (a driver told not to wait for the screen, or a covered window: never a loop that eats the processor) */
+#else
     SDL_GL_SwapWindow(win); Uint32 tSwap = SDL_GetTicks();
+#endif
     { /* the rate the screen really takes frames at: a webOS 4 TV takes 48 a second, not its panel's 60 (paced at 60, a
          fifth of the frames were never shown and all motion ran at four fifths of its speed). Measured once, at the first
          quiet moment (nothing pressed for 3 s, after the start): 60 frames with the driver waiting for the screen, their
@@ -479,7 +506,9 @@ int main(int argc, char **argv) {
         if (tot > 15.0 && logN++ < 20) fprintf(stderr, "[slow] f%d %s %.0f ms: pumps %.0f (events %u net %u pictures %u) tick %u draw %u end %u evict %u gpu %.1f swap %u | %d calls %d quads\n", frame, stress_screen(), tot, accPreFrame, tEv, tNet, tImg, tA - tCpu0, tB - tA, tC - tB, tCpu1 - tC, gpu, tSwap - tCpu1, gfx_draw_calls(), gfx_quads()); } }
     nerds_frame((float)(tCpu1 - tCpu0), gfx_draw_calls(), gfx_quads());
     static double accCpu, accSwap; static int accN; accCpu += tCpu1 - tCpu0; accSwap += tSwap - tCpu1; accN++;
-#ifdef SB_MAC
+#ifdef SB_WIN
+    pace_observe(); /* (the screen paces the frames) */
+#elif defined(SB_MAC)
     if (stress_on()) pace_wait((double)(tSwap - tCpu0) + accPreFrame); else SDL_Delay(16); /* a stress run on the Mac checks the run itself (its numbers are not the TV's) */
 #else
     { int pm = profN; if (!vsyncOn) pace_wait((double)(tSwap - tCpu0) + accPreFrame); else pace_observe(); if (profSlow) profN = pm; } /* the wait is not the frame's */
@@ -508,6 +537,9 @@ int main(int argc, char **argv) {
   fprintf(stderr, "[exit] after %d frames\n", frame);
   p2p_shutdown(); /* the engine's threads end and its buffer files go */
   store_flush();
+#ifdef SB_WIN
+  win_shutdown();
+#endif
   SDL_GL_DeleteContext(ctx); SDL_DestroyWindow(win); SDL_Quit();
   return 0;
 }

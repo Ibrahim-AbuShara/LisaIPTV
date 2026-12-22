@@ -2,6 +2,9 @@
 #include "core/iptv.h"
 #include "core/app.h"
 #include "core/i18n.h"
+#ifdef _WIN32
+#include "core/sbrand.h"
+#endif
 #include <stdio.h>
 #include <strings.h>
 #include <stdlib.h>
@@ -53,8 +56,12 @@ static void make_token(void) {
   if (tok[0]) return;
   const char *t = getenv("SB_PHONE_TOKEN"); /* tests only: a known token */
   if (t && strlen(t) == 16 && strspn(t, "0123456789abcdef") == 16) { snprintf(tok, sizeof tok, "%s", t); return; }
-  unsigned char b[8] = { 0 }; int fd = open("/dev/urandom", O_RDONLY), ok = 0;
-  if (fd >= 0) { ok = read(fd, b, 8) == 8; close(fd); }
+  unsigned char b[8] = { 0 }; int ok = 0;
+#ifdef _WIN32
+  ok = sb_random(b, 8);
+#else
+  { int fd = open("/dev/urandom", O_RDONLY); if (fd >= 0) { ok = read(fd, b, 8) == 8; close(fd); } }
+#endif
   if (!ok) { unsigned long long x = (unsigned long long)time(NULL) ^ ((unsigned long long)getpid() << 32) ^ (unsigned long long)(mono() * 1e9); for (int i = 0; i < 8; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; b[i] = (unsigned char)x; } }
   for (int i = 0; i < 8; i++) snprintf(tok + i * 2, 3, "%02x", b[i]);
 }
@@ -326,6 +333,10 @@ static int lan_ip(char *out, size_t cap) {
 }
 int httpd_url(const char *suffix, char *out, size_t cap) {
   char ip[64]; out[0] = 0;
+#ifdef SB_WIN
+  /* a PC types and pastes by itself: the pages are for its own browser, never open to the network (and no firewall question) */
+  if (!suffix || !*suffix || !httpd_start()) return 0; snprintf(out, cap, "http://127.0.0.1:%d/t/%s%s", port, tok, suffix); return 1;
+#endif
   if (!httpd_start() || !lan_ip(ip, sizeof ip)) return 0;
   snprintf(out, cap, "http://%s:%d/t/%s%s", ip, port, tok, suffix ? suffix : ""); return 1;
 }

@@ -4,6 +4,7 @@
 #   tools/build.sh mac            -> build/mac/stremioorigin        (the Mac preview, SDL2 + OpenGL 2.1)
 #   tools/build.sh linux          -> build/linux/stremioorigin      (the same preview on Linux, no picture; tools/docker)
 #   tools/build.sh webos          -> build/webos/stremioorigin      (LG webOS, ARMv7, SDL2 + GLES2)
+#   tools/build.sh windows        -> build/windows/LisaIPTV.exe     (Windows 10 / 11, x64, SDL2 + OpenGL + libmpv; tools/win-libs.sh first)
 #   tools/build.sh mac --run      -> build and start it
 # Third-party code (FreeType, HarfBuzz, FriBidi, cJSON, stb) is compiled once per target into
 # build/<target>/tp/libtp.a and reused until `--clean-tp`.
@@ -37,6 +38,14 @@ case "$TARGET" in
     TFLAGS="-DSB_WEBOS=1 -D_FILE_OFFSET_BITS=64 -idirafter $SDK/usr/include"   # after the compiler's own libc headers: the SDK's old glibc headers must not mix with them
     LIBS="$SDK/usr/lib/libSDL2.so $SDK/usr/lib/libGLESv2.so $SDK/usr/lib/libz.so -ldl -lpthread -lm"
     PLAT=webos ;;
+  windows)   # made on any computer by zig (the build box has it); its libraries: tools/win-libs.sh
+    CC="$ZIG cc -target x86_64-windows-gnu"; CXX="$ZIG c++ -target x86_64-windows-gnu"; AR="$ZIG ar"; WEBPCC="$CC"
+    WL="${WINLIBS:-$ROOT/dist/winlibs}"; WSDL="$(echo "$WL"/sdl/SDL2-*/x86_64-w64-mingw32)"; WCURL="$(echo "$WL"/curl/curl-*-mingw)"; WZ="$(echo "$WL"/zlib/zlib-*)"
+    [ -f "$WL/mpv/include/mpv/client.h" ] || { echo "no Windows libraries in $WL: run tools/win-libs.sh first"; exit 1; }
+    export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$ROOT/build/zigcache}"; mkdir -p "$ZIG_GLOBAL_CACHE_DIR"
+    TFLAGS="-DSB_MAC=1 -DSB_WIN=1 -DWIN32_LEAN_AND_MEAN -DSDL_MAIN_HANDLED -D__USE_MINGW_ANSI_STDIO=1 -D_FILE_OFFSET_BITS=64 -Wno-misleading-indentation -Wno-nullability-completeness -I$ROOT/src/platform/win/compat -include win_compat.h -I$WSDL/include -I$WCURL/include -I$WL/mpv/include -I$WZ"
+    LIBS="$WSDL/lib/libSDL2.dll.a $WCURL/lib/libcurl.dll.a $WL/mpv/libmpv.dll.a -lopengl32 -lws2_32 -liphlpapi -lpsapi -lbcrypt -lshell32 -luser32 -lgdi32 -lole32"
+    PLAT=win ;;
   *) echo "unknown target $TARGET"; exit 1;;
 esac
 OPT="-O2 -fno-strict-aliasing -ffunction-sections -fdata-sections"
@@ -115,10 +124,11 @@ if [ ! -f "$B/tp/libtp.a" ]; then
   $CC $TPQ -c "$TP/cjson/cJSON.c" -o "$B/tp/cJSON.o"
   $CC $TPQ -c "$TP/qrcodegen/qrcodegen.c" -o "$B/tp/qrcodegen.o"
   for f in "$TP"/webp/src/dec/*.c "$TP"/webp/src/dsp/*.c "$TP"/webp/src/utils/*.c; do   # libwebp, decoder only
-    if [ "$TARGET" = linux ]; then case "$(basename "$f")" in *_sse*) $WEBPCC $TPQ -msse4.1 -DWEBP_REDUCE_CSP -I$TP/webp -c "$f" -o "$B/tp/webp_$(basename "${f%.c}").o"; continue;; esac; fi   # (an x86 host: libwebp asks for them)
+    if [ "$TARGET" = linux ] || [ "$TARGET" = windows ]; then case "$(basename "$f")" in *_sse*) $WEBPCC $TPQ -msse4.1 -DWEBP_REDUCE_CSP -I$TP/webp -c "$f" -o "$B/tp/webp_$(basename "${f%.c}").o"; continue;; esac; fi   # (an x86 host: libwebp asks for them)
     case "$(basename "$f")" in *enc*|*writer*|*quant_levels_utils*|*_sse*|*_msa*|*_mips*) continue;; esac
     $WEBPCC $TPQ -DWEBP_REDUCE_CSP -I$TP/webp -c "$f" -o "$B/tp/webp_$(basename "${f%.c}").o"
   done
+  if [ "$TARGET" = windows ]; then for f in adler32 compress crc32 deflate inffast inflate inftrees trees uncompr zutil; do $CC $TPQ -I"$WZ" -c "$WZ/$f.c" -o "$B/tp/z_$f.o"; done; fi   # (zlib: the TV and the Mac have theirs)
   $AR rcs "$B/tp/libtp.a" "$B"/tp/*.o
 fi
 
@@ -148,13 +158,21 @@ for f in "$ROOT"/src/core/*.c "$ROOT"/src/ui/*.c "$ROOT"/src/screens/*.c "$ROOT"
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n || exit 1; done
     ( case "$f" in *.m) $CC $CFLAGS -fobjc-arc -c "$f" -o "$o" ;;
       */core/sbx.c) $CC $CFLAGS -fstack-protector-strong -fvisibility=hidden -c "$f" -o "$o" ;;   # (the account codec: the compiler's hardening on its own file, the rest of the app as it was)
+      */core/trailer.c|*/core/scrobble.c) $CC $CFLAGS -DSB_OWN_SEND -c "$f" -o "$o" ;;    # (names of their own that Windows' headers have too: platform/win/compat)
+      */screens/cwmenu.c) $CC $CFLAGS -DSB_OWN_CLOSE -c "$f" -o "$o" ;;
+      */core/profiles.c) $CC $CFLAGS -DSB_OWN_WORD -c "$f" -o "$o" ;;
       *) $CC $CFLAGS -c "$f" -o "$o" ;; esac ) &
   fi
   OBJS+=("$o")
 done
 while [ -n "$(jobs -rp)" ]; do wait -n || exit 1; done; wait
 for o in "${OBJS[@]}"; do [ -f "$o" ] || { echo "not built: $o"; exit 1; }; done
-if [ "$TARGET" = mac ] || [ "$TARGET" = linux ]; then
+if [ "$TARGET" = windows ]; then
+  VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/pkg/appinfo.json")"; ( cd "$ROOT/pkg/windows" && sed -e "s/SB_VER_N/${VER//./,},0/" -e "s/SB_VER_S/\"$VER\"/" LisaIPTV.rc > "$B/LisaIPTV.rc" && cp LisaIPTV.ico LisaIPTV.manifest "$B/" )
+  ( cd "$B" && $ZIG rc /fo LisaIPTV.res LisaIPTV.rc )
+  $CXX $OPT -s -Wl,--gc-sections -Wl,--subsystem,windows -o "$B/LisaIPTV.exe" "${OBJS[@]}" "$B/LisaIPTV.res" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS
+  ls -l "$B/LisaIPTV.exe" | awk '{printf "%s  %.1f MB\n", $NF, $5/1048576}'; exit 0
+elif [ "$TARGET" = mac ] || [ "$TARGET" = linux ]; then
   $CXX $OPT -o "$B/stremioorigin" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS
 else
   $CXX $OPT -Wl,--gc-sections -Wl,-T,"$ROOT/tools/webos-relocs.ld" -o "$B/stremioorigin.dbg" "${OBJS[@]}" "$B/tp/libass.a" "$B/tp/libtp.a" $LIBS   # symbols kept: crash addresses resolve against it

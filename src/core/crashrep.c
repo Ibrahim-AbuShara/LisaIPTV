@@ -37,6 +37,9 @@
 #elif defined(SB_TIZEN)
 #define PLATFORM "tizen"
 #define FORM "tv"
+#elif defined(SB_WIN)
+#define PLATFORM "windows"
+#define FORM "desktop"
 #elif defined(SB_MAC) /* (before the phones: a phone's Mac preview builds with SB_PHONE and SB_MAC, and is the Mac) */
 #define PLATFORM "macos"
 #define FORM "desktop"

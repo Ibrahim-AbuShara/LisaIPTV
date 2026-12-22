@@ -298,7 +298,12 @@ char *logscrub_share(const char *text) {
   return b_done(&b);
 }
 /* ---- the code and the seal ---- */
+#ifdef _WIN32
+#include "core/sbrand.h"
+static int rnd(unsigned char *b, size_t n) { return sb_random(b, n); }
+#else
 static int rnd(unsigned char *b, size_t n) { FILE *f = fopen("/dev/urandom", "rb"); if (!f) return 0; size_t g = fread(b, 1, n, f); fclose(f); return g == n; }
+#endif
 static int ecc_rng(uint8_t *dest, unsigned size) { return rnd(dest, size); }
 int logseal_code(char out[5]) {
   static const char A[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; unsigned char b[4];

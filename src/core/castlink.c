@@ -143,7 +143,9 @@ void castlink_start(void) {
   h.plat = strstr(dn, "webOS") ? "webos" : strstr(dn, "Android") ? "androidtv" : strstr(dn, "Tizen") ? "tizen" : "mac"; h.ver = update_current(); h.name = tv_name;
   h.pswitch = on_pswitch; h.get = store_get; h.set = store_set; h.play = on_play; h.playbest = on_playbest; h.cmd = on_cmd; h.key = on_key; h.state = on_state; h.ident = player_cast_ident; h.info = player_cast_info; h.chips = player_cast_chips; h.p2p = player_p2p_line; h.sync = player_cast_sync; h.pairing = on_pairing; h.prof = on_prof; h.trakt = on_trakt; h.connected = on_connected; h.account = on_account; h.pref = on_pref; h.tracks = player_cast_tracks; h.track = on_track; h.previews = player_cast_previews;
   live_fail_hook = on_live_fail;
+#ifndef SB_WIN /* (a PC is no TV to cast to: no port opened on the network) */
   cast_start(&h);
+#endif
 }
 void castlink_tick(float dt) { cast_tick(); caster_tick();
   if (pendingProf && sb_signed_in() && SCR != SCR_LOGIN) { int rep = 0; if (profsync_take(pendingProf, &rep) > 0) whos_person_refresh(); cJSON_Delete(pendingProf); pendingProf = NULL; } tween_to(&codeA, codeNow[0] ? 1 : 0, 0.3f, EASE_CSS_EASE); tween_tick(&codeA, dt); }

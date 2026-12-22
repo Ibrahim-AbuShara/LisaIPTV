@@ -42,6 +42,9 @@ static void link_split(void) { if (!strstr(L.server, "username=")) return; IptvL
 /* the phone's page: its address asked for until the TV has one, then kept up (the server stops by itself when unused) */
 static void qr_tick(void) {
   if (L.done || app_now() < L.linkAt) return; L.linkAt = app_now() + (L.qrOk ? 20 : 2.5);
+#ifdef SB_WIN
+  reveal(); return; /* (a PC has a keyboard: no code for a phone) */
+#endif
   char u[256]; if (!httpd_url("/login", u, sizeof u)) { if (!L.qrOk) { snprintf(L.stat, sizeof L.stat, "%s", T("No network: type it on the TV")); } return; }
   if (strcmp(u, L.link)) snprintf(L.link, sizeof L.link, "%s", u);
   if (!L.qrOk) { L.qrOk = 1; reveal(); } snprintf(L.stat, sizeof L.stat, "%s", T("Phone and TV on the same Wi\xe2\x80\x91" "Fi")); }
@@ -82,7 +85,7 @@ static int key(int k) {
     if (k == K_UP) { L.editing = 0; SDL_StopTextInput(); return 1; }
     return 1;
   }
-#ifdef SB_LINUX
+#if defined(SB_LINUX) || defined(SB_WIN)
   if (k == K_BACK) { char *f = L.zone < Z_BTN ? field_of(L.zone, NULL) : NULL; size_t n = f ? strlen(f) : 0; if (n) { n--; while (n && (f[n] & 0xc0) == 0x80) n--; f[n] = 0; } return 1; } /* a keyboard's Backspace: it only deletes */
 #endif
   if (k == K_BACK) { app_quit(); return 1; } /* nowhere to go back to: Back closes the app */
@@ -145,6 +148,9 @@ static void draw(void) {
   float qrW = 300, fW = 520; /* the code's half is as wide as its widest line (the web's flex box), then the box is centred */
   { const char *ls[3] = { T("Sign in with your phone"), T("Scan the code with your camera"), L.stat }; const int px[3] = { 40, 24, 24 }, wt[3] = { 700, 400, 400 };
     for (int i = 0; i < 3; i++) { float w = text_width(ls[i], px[i], wt[i], 0); if (w > qrW) qrW = w; } }
+#ifdef SB_WIN
+  qrH = 0; qrW = -181; /* the form alone, in the middle */
+#endif
   float boxW = qrW + 90 + 1 + 90 + fW, boxH = qrH > fH ? qrH : fH, bx = SB_W / 2 - boxW / 2, by = SB_H / 2 - boxH / 2;
   by -= L.osk.a.v * (osk_height() + 30) / 2; /* the keyboard below: the box moves up to share the screen */
   float doneK = L.done ? ease_apply(EASE_OUT, timer_x(&L.doneT) * 0.6f / 0.45f > 1 ? 1 : timer_x(&L.doneT) * 0.6f / 0.45f) : 0;
@@ -154,6 +160,7 @@ static void draw(void) {
     float inX = L.in.on ? timer_x(&L.in) : (L.revealed ? 1 : 0);
     float k1 = L.revealed ? ease_apply(EASE_OUT, inX * 0.79f / 0.7f > 1 ? 1 : inX * 0.79f / 0.7f) : 0, k2 = L.revealed ? ease_apply(EASE_OUT, (inX * 0.79f - 0.09f) / 0.7f < 0 ? 0 : (inX * 0.79f - 0.09f) / 0.7f) : 0;
     /* QR half */
+#ifndef SB_WIN
     float qx = rtl ? bx + boxW - qrW : bx, qcx = qx + qrW / 2, y = by + (boxH - qrH) / 2;
     gfx_opacity_push(k1 < 0.004f ? 0.004f : k1); gfx_offset_push(0, 18 * (1 - k1));
     text_draw(T("Sign in with your phone"), qcx, y, 40, 700, WHITE_A(255), 0, qrW, ALIGN_CENTER); y += h2 + 10;
@@ -163,6 +170,9 @@ static void draw(void) {
     gfx_offset_pop(); gfx_opacity_pop();
     /* the divider */
     gfx_rect(rtl ? bx + fW + 90 : bx + qrW + 90, by, 1, boxH, WHITE_A((int)(36 * k1)));
+#else
+    float y; (void)k1;
+#endif
     /* the form */
     float fx = rtl ? bx : bx + qrW + 90 + 1 + 90; y = by + (boxH - fH) / 2;
     gfx_opacity_push(k2 < 0.004f ? 0.004f : k2); gfx_offset_push(0, 18 * (1 - k2));

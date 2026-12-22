@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/icon.png" width="160" alt="LisaIPTV"></p>
 
-<h1 align="center">LisaIPTV for LG webOS</h1>
+<h1 align="center">LisaIPTV for LG webOS and Windows</h1>
 
-<p align="center">A native IPTV app for LG TVs. Sign in with your own IPTV account and watch its channels, films and series.</p>
+<p align="center">A native IPTV app for LG TVs and Windows PCs. Sign in with your own IPTV account and watch its channels, films and series.</p>
 
 <p align="center"><img src="docs/iptv/home.png" width="720" alt="Home (test data)"></p>
 
@@ -10,6 +10,9 @@ LisaIPTV ships with no channels and no content: you need your own IPTV subscript
 **server address, username and password** (an "Xtream Codes" account).
 
 > **Status:** installed and playing on an LG TV with webOS 10. Other webOS versions have not been tried.
+> The Windows version is new: tested on one Windows 11 PC, with test streams.
+>
+> **On a PC?** Go to [Install on Windows](#install-on-windows).
 
 ## Install on your LG TV
 
@@ -70,6 +73,38 @@ which needs a free key of your own:
 | A channel does not start | Stop the account on other devices: many accounts allow one connection |
 | A plain `.m3u` link does not work | Only Xtream Codes accounts work, not a playlist file alone |
 
+## Install on Windows
+For Windows 10 (version 1903 or later) and Windows 11, 64-bit. Get one of these from the
+[LisaIPTV for Windows release](../../releases/tag/windows-v1.0.4):
+- **`LisaIPTV-1.0.4-windows-x64-setup.exe`** installs it for you, with a Start menu and a desktop shortcut. No administrator rights needed.
+- **`LisaIPTV-1.0.4-windows-x64.zip`** needs no installing: unpack the whole folder and open `LisaIPTV.exe` in it.
+
+**"Windows protected your PC"** may appear the first time, because the program is not signed with a paid certificate.
+If the file came from this page, choose **More info**, then **Run anyway**. The release lists each file's SHA-256, to compare with
+`Get-FileHash <file>` in PowerShell.
+
+Then type your server, username and password, as on the TV.
+
+| Key | Does |
+|---|---|
+| Arrows, Enter | Move, choose (hold Enter for more options) |
+| Esc or Backspace | Back |
+| Space | Pause, play |
+| `,` and `.` | Rewind, fast forward |
+| Page Up, Page Down | Next and previous channel |
+| F1 to F4 | The remote's red, green, yellow and blue keys |
+| F11 or Alt+Enter | Full screen |
+
+The mouse works too; its right button is Back.
+
+**Good to know**
+- Your login, settings and places are in `%LOCALAPPDATA%\LisaIPTV`, **unencrypted**. Uninstalling asks whether to remove them.
+- To update, run the newer setup over the old one. The program does not update itself.
+- For Arabic titles, **Settings > Keys > Artwork from TMDB** opens a page in your browser to paste the key into.
+
+**Not in the Windows version:** the poster in the TV's apps row, signing in by phone, casting to it, game controllers, torrents and
+seek previews. HDR films are shown in ordinary colours. Some help texts still speak of the TV and its remote.
+
 ## What it does
 - Live channels, films and series, by your provider's own categories, with search, favourites, a library and continue watching
 - Films and episodes carry on from where you left them, each with a progress bar, and get a check mark once finished
@@ -78,11 +113,11 @@ which needs a free key of your own:
 - **Popular now** (needs a TMDB key): the first row on Home mixes films and series popular in the Middle East, of any year, that your provider has
 - **Latest**: with a TMDB key, new films and series in the Middle East come first, then the rest of what your provider added last
 - **Match summaries** stay out of the film and series rows; search still finds them
-- **A poster in the TV's apps row** (needs a TMDB key): the first popular title gets its own icon next to LisaIPTV, which opens the app on it. It is renewed when the app is opened
+- **A poster in the TV's apps row** (TV only, needs a TMDB key): the first popular title gets its own icon next to LisaIPTV, which opens the app on it. It is renewed when the app is opened
 - 28 languages, Arabic included; a few of the new texts are in English only
 
 ## Privacy
-- Your login goes to your IPTV provider only. It is kept **unencrypted** in the app's folder on the TV, and most providers use plain `http`, so do not reuse a password from somewhere else.
+- Your login goes to your IPTV provider only. It is kept **unencrypted** in the app's folder on the TV or PC, and most providers use plain `http`, so do not reuse a password from somewhere else.
 - Film and series **titles** are sent to Cinemeta, Metahub and TMDB to find pictures. **Settings > Channels and titles > Sharper pictures** turns that off. Some extras (skip times, trailers, subtitles, ratings) ask other public services about a title.
 - This build sends no device or crash reports.
 
@@ -90,7 +125,7 @@ which needs a free key of your own:
 - With an account limited to one connection there are no seek previews, and embedded subtitles are the ones the TV itself finds.
 - Not every title is on TMDB, very new series least of all.
 - DTS sound: the package does not include the DTS converter, so a film whose only sound is DTS may play without sound on TVs that do not support DTS.
-- Menus and artwork are drawn at 1080p on the TV. Video plays at the resolution the provider sends.
+- Menus and artwork are drawn at 1080p on the TV, and at the window's size on Windows. Video plays at the resolution the provider sends.
 
 ## Build it yourself
 With [Docker](https://www.docker.com/):
@@ -99,7 +134,12 @@ docker build -t origin-iptv-build - < tools/docker/Dockerfile
 tools/docker/run.sh tools/package.sh          # makes dist/tv.lisaiptv.app_1.0.4_arm.ipk
 tools/docker/run.sh tests/iptv/run.sh         # tests the IPTV code against a stand-in provider
 ```
-To try it in a window on Windows 11 (Docker Desktop, WSL 2), run `powershell -ExecutionPolicy Bypass -File .\try.ps1` after the first
+The Windows program is made in the same box. Fetch its libraries first (Git Bash; about 57 MB, checked against known SHA-256 values):
+```
+tools/win-libs.sh
+tools/docker/run.sh tools/package-win.sh      # makes dist/LisaIPTV-1.0.4-windows-x64.zip, and the setup where makensis is installed
+```
+To try the TV version in a window on Windows 11 (Docker Desktop, WSL 2), run `powershell -ExecutionPolicy Bypass -File .\try.ps1` after the first
 line above. Its keys are listed at the top of that file.
 
 The IPTV code is `src/core/iptv.c`, the artwork search `src/core/art.c`.
@@ -110,6 +150,7 @@ animations, sounds and most of its code are that project's work; the sign-in, th
 the icon and the colours are new. It is not made, supported or endorsed by Stremio Origin, Stremio or LG. The original
 README, with its full credits, is in [docs/ORIGINAL-README.md](docs/ORIGINAL-README.md).
 
-Licensed under [GPL-3.0](LICENSE), as the original. Other components: [third_party/licenses/README.txt](third_party/licenses/README.txt).
+Licensed under [GPL-3.0](LICENSE), as the original. Other components: [third_party/licenses/README.txt](third_party/licenses/README.txt); on
+Windows also mpv, FFmpeg, SDL and curl: [pkg/windows/licenses/README.txt](pkg/windows/licenses/README.txt).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

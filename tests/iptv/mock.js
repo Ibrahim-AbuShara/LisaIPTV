@@ -2,6 +2,7 @@
 //   node tests/iptv/mock.js [port]        user "demo", password "demo pass+1"
 // Every request goes to stdout as "<method> <path>", so a test can see what was asked for.
 // VIDEO=<file>: what every film and episode plays.
+// LIVE=<folder>: 0.ts, 1.ts ... of 4 s each, what every live channel plays, round and round.
 // EXPIRED=1: the account has run out. SLOW=<ms>: the whole lists take that long. BIG=<n>: n films in all.
 const http = require('http'), zlib = require('zlib');
 const PORT = +process.argv[2] || 8899, USER = 'demo', PASS = 'demo pass+1', BIG = +process.env.BIG || 0;
@@ -62,6 +63,11 @@ http.createServer((q, r) => {
       default: return json([]); } }
   let m = u.pathname.match(/^\/img\/(\w+)\/(\d+)/);
   if (m) { const [w, h] = m[1] === 'back' ? [640, 360] : m[1] === 'ep' ? [320, 180] : m[1] === 'live' ? [256, 256] : [200, 300]; r.writeHead(200, { 'content-type': 'image/png' }); return r.end(png(w, h, +m[2], m[1] === 'live')); }
+  if (process.env.LIVE && /^\/live\/.*\.(m3u8|ts)$/.test(u.pathname)) {
+    const fs = require('fs'), dir = process.env.LIVE, n = fs.readdirSync(dir).filter((f) => /^\d+\.ts$/.test(f)).length, at = Math.floor(Date.now() / 4000), seg = /seg(\d+)\.ts$/.exec(u.pathname);
+    if (seg) { r.writeHead(200, { 'content-type': 'video/mp2t' }); return fs.createReadStream(`${dir}/${+seg[1] % n}.ts`).pipe(r); }
+    r.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' });
+    return r.end(`#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:5\n#EXT-X-MEDIA-SEQUENCE:${at - 4}\n#EXT-X-DISCONTINUITY-SEQUENCE:${Math.floor((at - 4) / n)}\n` + [4, 3, 2, 1].map((k) => ((at - k) % n ? '' : '#EXT-X-DISCONTINUITY\n') + `#EXTINF:4,\nseg${at - k}.ts\n`).join('')); }
   if (/^\/live\/.*\.m3u8$/.test(u.pathname)) { r.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' }); return r.end('#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:1\n#EXTINF:6,\nseg1.ts\n'); }
   if (process.env.VIDEO && /^\/(movie|series|live)\//.test(u.pathname)) { const fs = require('fs'), size = fs.statSync(process.env.VIDEO).size, g = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), from = g ? +g[1] : 0, to = g && g[2] ? +g[2] : size - 1;
     r.writeHead(g ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(g ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}) }); return fs.createReadStream(process.env.VIDEO, { start: from, end: to }).on('error', () => r.destroy()).pipe(r); }

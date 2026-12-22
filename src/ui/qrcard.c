@@ -12,6 +12,7 @@
 #include "core/httpd.h"
 #include "core/tmdb.h"
 #include "core/trakt.h"
+#include <SDL2/SDL.h>
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -25,7 +26,7 @@
 #define CODE_PX 64     /* a code to type */
 static Screen *under; /* the overlay it opened over (the streams sheet) */
 static struct {
-  int open, closing, done; QrCardOpts o; char title[256], sub[400], url[600], shown[600], doneTitle[200], doneSub[300];
+  int open, closing, done, local; QrCardOpts o; char title[256], sub[400], url[600], shown[600], doneTitle[200], doneSub[300];
   Timer1 in, out, tick; double nextPoll, closeAt; float h, subLines, doneSubLines;
 } Q;
 
@@ -40,6 +41,7 @@ static void layout(void) { /* heights once per state: never measured per frame *
   float h = PAD_T;
   if (Q.done) { h += 96 + 22 + text_line_height(38); if (Q.doneSub[0]) h += 12 + Q.doneSubLines * p_lh() + 28; }
   else if (Q.o.code) h += (Q.o.badge ? BADGE + 26 : 0) + text_line_height(CODE_PX) + 10 + Q.subLines * p_lh() + 26 + 280 + 18 + text_line_height(22); /* the mark, the code, one line, the QR, the way out */
+  else if (Q.local) h += text_line_height(38) + 12 + Q.subLines * p_lh() + 28 + 18 + text_line_height(22);
   else h += text_line_height(38) + 12 + Q.subLines * p_lh() + 28 + 280 + 18 + text_line_height(23) + 18 + text_line_height(22);
   Q.h = h + PAD_B;
 }
@@ -83,6 +85,10 @@ static void draw(void) {
     if (!Q.url[0] || !qr_draw(Q.url, qx, yy, 280, 18, 10)) { gfx_rrect(qx, yy, 280, 280, 18, WHITE_A(255)); text_draw_wrapped(T("No internet connection"), cx, yy + 140 - text_line_height(24), 240, 2, 24, 600, RGB(0x18, 0x15, 0x13), 0, ALIGN_CENTER, p_lh()); }
     yy += 280;
     { const char *cl = T("Close"); float kw = 38 + 10 + text_width(cl, 22, 600, 0); key_hint(cx - kw / 2, yy + 18 + 19, K_OK, cl, WHITE_A(209), 0); }
+  } else if (Q.local) { /* (Windows: the page is in the browser) */
+    text_draw(Q.title, cx, yy, 38, 700, WHITE_A(255), -0.4f, w, ALIGN_CENTER); yy += text_line_height(38) + 12;
+    if (Q.sub[0]) text_draw_wrapped(Q.sub, cx, yy, w, 6, 24, 400, WHITE_A(214), 0, ALIGN_CENTER, p_lh());
+    yy += Q.subLines * p_lh() + 28; { const char *cl = T("Close"); float kw = 38 + 10 + text_width(cl, 22, 600, 0); key_hint(cx - kw / 2, yy + 18 + 19, K_OK, cl, WHITE_A(209), 0); }
   } else {
     text_draw(Q.title, cx, yy, 38, 700, WHITE_A(255), -0.4f, w, ALIGN_CENTER); yy += text_line_height(38) + 12;
     if (Q.sub[0]) text_draw_wrapped(Q.sub, cx, yy, w, 6, 24, 400, WHITE_A(214), 0, ALIGN_CENTER, p_lh());
@@ -103,6 +109,9 @@ void qrcard_show(const QrCardOpts *o) {
   snprintf(Q.title, sizeof Q.title, "%s", o->title ? o->title : ""); snprintf(Q.sub, sizeof Q.sub, "%s", o->sub ? o->sub : "");
   snprintf(Q.url, sizeof Q.url, "%s", o->url ? o->url : ""); if (Q.url[0]) httpd_url_shown(Q.url, Q.shown, sizeof Q.shown);
   snprintf(Q.doneTitle, sizeof Q.doneTitle, "%s", o->doneTitle ? o->doneTitle : ""); snprintf(Q.doneSub, sizeof Q.doneSub, "%s", o->doneSub ? o->doneSub : "");
+#ifdef SB_WIN /* a page of the app's own: opened in the PC's browser, nothing to scan */
+  Q.local = !strncmp(Q.url, "http://127.0.0.1:", 17); if (Q.local) { snprintf(Q.sub, sizeof Q.sub, "%s", "A page has opened in your web browser. Type or paste it there, then come back here."); SDL_OpenURL(Q.url); }
+#endif
   Q.o.title = Q.o.sub = Q.o.url = Q.o.doneTitle = Q.o.doneSub = NULL; /* the caller's strings may not live on */
   layout(); timer_start(&Q.in, 0.3f); Q.nextPoll = app_now() + POLL;
   sglass_bake(&glass, SB_W / 2 - CW / 2, SB_H / 2 - Q.h / 2, CW, Q.h); /* where it settles */

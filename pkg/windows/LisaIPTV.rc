@@ -1,0 +1,30 @@
+// The program's icon, its version and its manifest (UTF-8 paths, sharp on scaled screens). SB_VER_N / SB_VER_S: tools/build.sh, from pkg/appinfo.json
+1 ICON "LisaIPTV.ico"
+1 24 "LisaIPTV.manifest"
+1 VERSIONINFO
+FILEVERSION SB_VER_N
+PRODUCTVERSION SB_VER_N
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "LisaIPTV"
+      VALUE "FileDescription", "LisaIPTV"
+      VALUE "FileVersion", SB_VER_S
+      VALUE "InternalName", "LisaIPTV"
+      VALUE "LegalCopyright", "GPL-3.0. A modified version of Stremio Origin for webOS."
+      VALUE "OriginalFilename", "LisaIPTV.exe"
+      VALUE "ProductName", "LisaIPTV"
+      VALUE "ProductVersion", SB_VER_S
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
