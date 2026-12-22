@@ -75,6 +75,10 @@ which needs a free key of your own:
 - Films and episodes carry on from where you left them, each with a progress bar, and get a check mark once finished
 - Up to five profiles, subtitles and audio choice, playback speed, next episode, a screen saver
 - **Sharper pictures:** posters, backdrops and title logos in high resolution where the title can be found; channel logos and titles that are not found keep the provider's picture. With a TMDB key, Arabic names are looked up too
+- **Popular now** (from 1.0.4, needs a TMDB key): the first row on Home mixes films and series popular in the Middle East, of any year, that your provider has
+- **Latest** (from 1.0.4): with a TMDB key, new films and series in the Middle East come first, then the rest of what your provider added last
+- **Match summaries** (from 1.0.4) stay out of the film and series rows; search still finds them
+- **A poster in the TV's apps row** (from 1.0.4, needs a TMDB key): the first popular title gets its own icon next to LisaIPTV, which opens the app on it. It is renewed when the app is opened
 - 28 languages, Arabic included; a few of the new texts are in English only
 
 ## Privacy
@@ -92,7 +96,7 @@ which needs a free key of your own:
 With [Docker](https://www.docker.com/):
 ```
 docker build -t origin-iptv-build - < tools/docker/Dockerfile
-tools/docker/run.sh tools/package.sh          # makes dist/tv.lisaiptv.app_1.0.2_arm.ipk
+tools/docker/run.sh tools/package.sh          # makes dist/tv.lisaiptv.app_1.0.4_arm.ipk
 tools/docker/run.sh tests/iptv/run.sh         # tests the IPTV code against a stand-in provider
 ```
 To try it in a window on Windows 11 (Docker Desktop, WSL 2), run `powershell -ExecutionPolicy Bypass -File .\try.ps1` after the first

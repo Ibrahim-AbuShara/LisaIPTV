@@ -3,6 +3,7 @@
 #include "core/net.h"
 #include "cJSON.h"
 #include <curl/curl.h>
+#include "core/art.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,9 +14,10 @@ static int bad, n; static char key[24];
 typedef struct { NetSink f; void *ud; } S;
 static size_t wr(char *p, size_t a, size_t b, void *u) { S *s = u; return s->f((const unsigned char *)p, a * b, s->ud) ? a * b : 0; }
 int net_stream_sync_z(const char *url, int ms, NetSink f, void *ud) { CURL *c = curl_easy_init(); S s = { f, ud }; long st = 0; curl_easy_setopt(c, CURLOPT_URL, url); curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)ms); curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr); curl_easy_setopt(c, CURLOPT_WRITEDATA, &s); curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, ""); curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L); CURLcode e = curl_easy_perform(c); if (!e) curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &st); curl_easy_cleanup(c); return (int)st; }
-const char *store_get(const char *k, const char *d) { (void)k; return d; } unsigned char *cache_read(const char *k, long a, size_t *l) { (void)k; (void)a; (void)l; return NULL; } void cache_write(const char *k, const unsigned char *d, size_t l) { (void)k; (void)d; (void)l; } /* (core/art.c's part) */
+const char *store_get(const char *k, const char *d) { (void)k; return d; } int cache_file(const char *k, long a, char *p, size_t c) { (void)k; (void)a; (void)p; (void)c; return 0; } unsigned char *cache_read(const char *k, long a, size_t *l) { (void)k; (void)a; (void)l; return NULL; } void cache_write(const char *k, const unsigned char *d, size_t l) { (void)k; (void)d; (void)l; } /* (core/art.c's part) */
 typedef struct { unsigned char *b; size_t n; } B;
-unsigned char *net_fetch_sync_hdr(const char *u, const char *h, size_t *l, int *st, int ms) { (void)u; (void)h; (void)ms; *l = 0; *st = 0; return NULL; }
+unsigned char *net_fetch_sync_hdr(const char *u, const char *h, size_t *l, int *st, int ms) { (void)h; return net_fetch_sync(u, l, st, ms); }
+static const char *tmBase; static int tmCall(const char *p, char *u, size_t uc, char *h, size_t hc) { (void)hc; h[0] = 0; snprintf(u, uc, "%s/3%s", tmBase, p); return 1; }
 static int keep(const unsigned char *p, size_t k, void *u) { B *b = u; if (!p) return 1; b->b = realloc(b->b, b->n + k + 1); memcpy(b->b + b->n, p, k); b->n += k; b->b[b->n] = 0; return 1; }
 unsigned char *net_fetch_sync(const char *url, size_t *len, int *status, int ms) { B b = { 0 }; *status = net_stream_sync_z(url, ms, keep, &b); *len = b.n; return b.b; }
 
@@ -46,5 +48,14 @@ int main(int argc, char **argv) {
   char w[300]; const cJSON *st; j = ask("stream/tv/iptvl_1000.json", 200); st = at(j, "streams"); snprintf(w, sizeof w, "%s/live/demo/demo%%20pass%%2B1/1000.m3u8", srv); OK(cJSON_GetArraySize(st) == 2 && !strcmp(s(cJSON_GetArrayItem(st, 0), "url"), w), "live: %s", s(cJSON_GetArrayItem(st, 0), "url")); OK(iptv_is_stream(w) && !iptv_is_stream("http://other/x"), "is_stream"); cJSON_Delete(j);
   j = ask("stream/movie/iptvm_5003.json", 200); snprintf(w, sizeof w, "%s/movie/demo/demo%%20pass%%2B1/5003.mkv", srv); OK(!strcmp(s(cJSON_GetArrayItem(at(j, "streams"), 0), "url"), w), "film: %s", s(cJSON_GetArrayItem(at(j, "streams"), 0), "url")); cJSON_Delete(j);
   j = ask("stream/series/iptvs_801:2:3.json", 200); snprintf(w, sizeof w, "%s/series/demo/demo%%20pass%%2B1/80122.mkv", srv); OK(!strcmp(s(cJSON_GetArrayItem(at(j, "streams"), 0), "url"), w), "episode: %s", s(cJSON_GetArrayItem(at(j, "streams"), 0), "url")); cJSON_Delete(j);
+  if (argc > 2) { /* a provider with Arabic films and match summaries, and a stand-in for TMDB */
+    tmBase = argv[2]; art_tmdb = tmCall; IptvLogin b; iptv_login_parse(argv[2], "demo", "demo pass+1", &b); iptv_key(&b, key, sizeof key); iptv_account_set(&b, "m3u8,ts", 1);
+    j = ask("catalog/movie/region.json", 200); const cJSON *ms = at(j, "metas"), *x; static const char *const WANT[] = { "درويش", "صقر وكناريا", "الشاطر" }; for (int i = 0; i < 3; i++) OK(!strncmp(s(cJSON_GetArrayItem(ms, i), "name"), WANT[i], strlen(WANT[i])), "the region's %d: %s", i, s(cJSON_GetArrayItem(ms, i), "name"));
+    int mt = 0, tot = cJSON_GetArraySize(ms); cJSON_ArrayForEach(x, ms) if (strstr(s(x, "name"), "ملخص")) mt++; OK(!mt, "%d matches in Latest", mt); cJSON_Delete(j);
+    j = ask("catalog/movie/region/skip=100.json", 200); OK(tot == 100 && cJSON_GetArraySize(at(j, "metas")) == 1, "the rest: %d and %d", tot, cJSON_GetArraySize(at(j, "metas"))); cJSON_Delete(j);
+    OK(count("catalog/movie/region/search=%D9%85%D9%84%D8%AE%D8%B5.json") == 3, "a search finds the summaries"); OK(count("suggest/any/%D9%85%D9%84%D8%AE%D8%B5.json") > 0, "suggestions too");
+    j = ask("catalog/movie/regionpop.json", 200); ms = at(j, "metas"); OK(cJSON_GetArraySize(ms) == 4, "%d popular", cJSON_GetArraySize(ms)); OK(!strcmp(s(cJSON_GetArrayItem(ms, 0), "type"), "movie") && !strcmp(s(cJSON_GetArrayItem(ms, 1), "type"), "series"), "a film, then a series"); cJSON_Delete(j);
+    OK(count("catalog/movie/regionpop/skip=4.json") == 0, "no more after them");
+    j = ask("addons.json", 200); OK(!strcmp(s(cJSON_GetArrayItem(at(at(cJSON_GetArrayItem(at(at(j, "result"), "addons"), 0), "manifest"), "catalogs"), 0), "id"), "regionpop"), "Popular now is there"); char *all = cJSON_PrintUnformatted(j); OK(!strstr(all, "ملخصات"), "their category is no row and no filter"); free(all); cJSON_Delete(j); art_tmdb = NULL; }
   iptv_account_clear(); OK(!iptv_is_stream(w), "cleared"); cJSON_Delete(ask("catalog/movie/all.json", 401));
   printf("iptv: %d checks, %d failed\n", n, bad); return bad != 0; }

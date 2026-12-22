@@ -177,7 +177,7 @@ static int board_defs(CatalogDef *out, int max, int from) {
           for (int q = 0; q < 3; q++) { for (const char *c = parts[q]; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull; h = (h ^ 0x1f) * 1099511628211ull; }
           snprintf(key, sizeof key, "h%016llx", h); }
         addon_urlenc(ctype, te, sizeof te); addon_urlenc(cid, ie, sizeof ie); snprintf(path, sizeof path, "%s/catalog/%s/%s", base, te, ie);
-        def_set(d, title, ctype, path, ex, addon_cat_extra(cat, "skip", NULL, NULL, NULL), key); def_q(d, aq); snprintf(d->okey, sizeof d->okey, "a%d_%d", ai, ci); }
+        def_set(d, title, ctype, path, ex, addon_cat_extra(cat, "skip", NULL, NULL, NULL), key); def_q(d, aq); snprintf(d->okey, sizeof d->okey, "a%d_%d", ai, ci); if (!strcmp(cid, "regionpop")) { d->lead = 1; copy_str(d->title, sizeof d->title, T("Popular now")); } } /* (films and series in one row: no kind after its name) */
       ci++; }
     ai++; }
   return n;
@@ -193,7 +193,7 @@ int sb_home_defs(CatalogDef *out, int max) {
    types stay in All channels. A catalog is offered when it can be asked as it is (a required property: its first option,
    as the official app does) and never when it needs a search or a list of ids */
 static int disc_cat_ok(const cJSON *cat, char *ex, size_t cap) { const char *t = js_str(cat, "type", NULL), *id = js_str(cat, "id", NULL);
-  return t && id && *t && *id && strcmp(t, "tv") && strcmp(t, "channel") && addon_cat_default_extra(cat, ex, cap) == 0; }
+  return t && id && *t && *id && strcmp(id, "regionpop") && strcmp(t, "tv") && strcmp(t, "channel") && addon_cat_default_extra(cat, ex, cap) == 0; }
 int sb_disc_types(char (*out)[16], int max) {
   int n = 0; cJSON *a = sb_addons(); const cJSON *ad; static const char *const first[] = { "movie", "series" };
   for (int f = 0; f < 3; f++) { if (a) cJSON_ArrayForEach(ad, a) { if (!sb_addon_on(ad)) continue; const cJSON *cats = js_arr(js_obj(ad, "manifest"), "catalogs"), *cat;

@@ -72,7 +72,7 @@ typedef struct Img {
   int wantTex;                                  /* someone draws it (a picture only asked for its colours is never uploaded) */
   unsigned lastUse;
   int fails; double failAt; int gone;           /* failed loads so far, and when the last one failed: asked again, it tries once more after a wait; gone: the host said it does not exist (never asked again) */
-  double askAt, evictAt, readyAt; int shown; int pfOnly; unsigned seq; int saveLater, noKeep; /* noKeep: a stand-in, asked for again next time; readyAt: when its decode was done (an on-screen one may wait a moment for the ones before it) */ /* saveLater: its small copy is written once the decode slot is free (corners after) */ /* pfOnly: only a look-ahead asked for it so far (nothing draws it yet); seq: when it was last queued */             /* askAt: when it was first asked for (the wait until it shows is measured); evictAt: when it was last let go; shown: it has been on screen once (no fade again) */
+  double askAt, evictAt, readyAt; int shown; int pfOnly; unsigned seq; int saveLater, noKeep; int quick, sharp, texW, texH; /* quick: a provider's poster, up while the sharper one is found; sharp: that one is asked for now */ /* noKeep: a stand-in, asked for again next time; readyAt: when its decode was done (an on-screen one may wait a moment for the ones before it) */ /* saveLater: its small copy is written once the decode slot is free (corners after) */ /* pfOnly: only a look-ahead asked for it so far (nothing draws it yet); seq: when it was last queued */             /* askAt: when it was first asked for (the wait until it shows is measured); evictAt: when it was last let go; shown: it has been on screen once (no fade again) */
   struct Img *next;
 } Img;
 #define BUCKETS 1024
@@ -166,15 +166,17 @@ static void load(Img *im) { dec_enter(); int ok = small_load(im); dec_leave(); i
 static void load_(Img *im) {
   char key[2048]; snprintf(key, sizeof key, "img:%s", im->src);
   size_t len = 0; unsigned char *data = cache_read(key, 14 * 86400, &len);
-  int fromNet = 0;
+  int fromNet = 0, down = 0;
   if (!data && !strncmp(im->src, "file://", 7)) { FILE *f = fopen(im->src + 7, "rb"); if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); if (n > 0) { data = malloc(n); len = fread(data, 1, n, f); } fclose(f); } } /* a bundled picture */
   else if (!data && !strncmp(im->src, ART_SCHEME, 8)) { char nk[2100]; snprintf(nk, sizeof nk, "neg:%s", im->src); char np[1200]; /* sharper artwork (core/art.c) */
     if (cache_file(nk, 86400, np, sizeof np)) { im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; }
-    int st, keep; data = art_fetch(im->src, &len, &st, &keep); fromNet = keep; im->noKeep = !keep;
+    int st, keep = 0; const char *q = im->sharp ? NULL : art_standin(im->src); im->quick = 0; if (q && (data = art_file(q, &len, &st))) im->quick = im->noKeep = 1;
+    if (!im->sharp && im->src[8] == 'b' && im->w >= 1280) { char *s = strdup(im->src); s[8] = 's'; if ((data = art_fetch(s, 0, &len, &st, &keep))) im->quick = im->noKeep = 1; free(s); } /* (a backdrop: its small file first, a fifth of the size, the whole one in its place after) */
+    if (!data) { data = art_fetch(im->src, im->w, &len, &st, &keep); fromNet = keep && !(im->src[8] == 'p' && im->w <= 342); /* (asked for at its card's size: only its small copy is kept) */ im->noKeep = !keep; } down = 1;
     if (!data && st == 404) { cache_write(nk, (const unsigned char *)"1", 1); im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; } } /* (a title with no logo: common, no word of it in the log) */
   else if (!data) { char nk[2100]; snprintf(nk, sizeof nk, "neg:%s", im->src); char np[1200];
     if (cache_file(nk, 86400, np, sizeof np)) { __atomic_add_fetch(&stNeg, 1, __ATOMIC_RELAXED); im->gone = 1; im->fails++; im->failAt = mono_s(); im->state = 3; return; } /* missing yesterday: not asked again for a day */
-    int st; data = net_fetch_sync(im->src, &len, &st, 20000); fromNet = 1;
+    int st; data = art_file(im->src, &len, &st); fromNet = 1;
     if (!data && strstr(im->src, "images.metahub.space/")) { /* Metahub down, or without it: the same picture from TMDB, by the IMDb id in its address (kept under Metahub's) */
       const char *tt = strstr(im->src, "/tt"), *kind = strstr(im->src, "/background/") ? "backdrop_path" : strstr(im->src, "/poster/") ? "poster_path" : NULL;
       char id[16] = ""; if (tt) { size_t k = 1; while (k < 14 && tt[k] && tt[k] != '/') k++; snprintf(id, sizeof id, "%.*s", (int)(k - 1), tt + 1); }
@@ -186,7 +188,7 @@ static void load_(Img *im) {
         cJSON_Delete(j); } }
     if (!data && (st == 404 || st == 410)) { cache_write(nk, (const unsigned char *)"1", 1); im->gone = 1; } } /* (the host has no such picture: remembered, never retried) */
   if (!data || len < 64) { fprintf(stderr, "[img] failed %s\n", im->src); free(data); im->fails++; im->failAt = mono_s(); im->state = 3; return; }
-  __atomic_add_fetch(fromNet ? &stNet : &stOrig, 1, __ATOMIC_RELAXED);
+  __atomic_add_fetch(fromNet || down ? &stNet : &stOrig, 1, __ATOMIC_RELAXED);
   dec_enter(); decode_part(im, data, len, fromNet, key); dec_leave();
   if (im->saveLater) { im->saveLater = 0; /* the small copy's encoding (tens of ms on the TV) no longer holds one of the two decode slots */
     if (im->px) { if (!im->noKeep) small_save(im, im->px, im->pw, im->ph); if (im->fit >= 0) round_corners(im->px, im->pw, im->ph, im->radius); } }
@@ -239,7 +241,7 @@ static void decode_part(Img *im, unsigned char *data, size_t len, int fromNet, c
   if (px && fromNet) { int shownBig = !(im->fit >= 0) && (long)im->w * im->h > 1280L * 720; /* (no small copy is kept for those) */
     if (len <= 300 * 1024 || shownBig || !strncmp(im->src, "file://", 7)) cache_write(key, data, len); } /* a big original is not kept when its small copy is: a 783 KB backdrop pushed out dozens of posters */
   free(data);
-  if (!px) { fprintf(stderr, "[img] undecodable %s\n", im->src); im->fails++; im->failAt = mono_s(); im->state = 3; return; }
+  if (!px) { if (im->quick) { im->quick = 0; im->sharp = 1; } /* (the next try: past the provider's) */ fprintf(stderr, "[img] undecodable %s\n", im->src); im->fails++; im->failAt = mono_s(); im->state = 3; return; }
   if (im->wantPal && !im->palReady) { int st = 1; while ((w / st) * (h / st) > 40000) st++; palette_of(px, w, h, im->palAlpha, st, &im->pal); im->palReady = 1; }
   if (im->fit >= 0) { /* the exact box: crop (or stretch), scale, round the corners (fit 10 + shape: softened too) */
     int shape = im->fit % 10; float cx = 0, cy = 0, cw = (float)w, ch = (float)h, ba = (float)im->w / im->h, ta = (float)w / h;
@@ -308,7 +310,7 @@ static Img *request_as(const char *key, const char *src, int w, int h, int fit, 
   unsigned hs = fnv(key); Img *im = find(key, hs);
   if (im) { im->lastUse = frameNo; if (!pfMode && im->pfOnly) { im->pfOnly = 0; if (!im->tex) im->askAt = mono_s(); } /* (wanted on screen from now: its wait counts from here) */ if (im->state == 5) enqueue(im);
     if (im->state == 3 && !im->gone && im->fails > 0 && im->fails < 6 && mono_s() - im->failAt > 1.5 * (1 << (im->fails - 1))) { fprintf(stderr, "[img] again (%d) %s\n", im->fails, im->src); enqueue(im); } /* failed (a network blip): asked for again, it tries again after 1.5, 3, 6, 12, 24 s */
-    if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && !im->tex && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; enqueue(im); } } /* it was loaded for its colours only (or let go): now load it to draw */
+    if (!im->wantTex) { im->wantTex = 1; if (im->state == 2 && (!im->tex || im->sharp) && !im->px) { if (im->evictAt > 0 && mono_s() - im->evictAt < 10) stRe++; im->askAt = mono_s(); im->state = 0; enqueue(im); } } /* it was loaded for its colours only (or let go): now load it to draw */
     return im; }
   if (pfMode && usedBytes > budgetBytes * 9 / 10) return NULL; /* a look-ahead never crowds out what is on screen */
   if ((drawScale > 1 || budgetBytes >= 100L * 1024 * 1024) && w == 1280 && h == 720) { w = 1920; h = 1080; } /* (a backdrop is drawn over the whole screen: every pixel of it where the picture memory allows, 8 MB each) */
@@ -395,8 +397,10 @@ int img_loaded(const char *url) { Img *im = find(url, fnv(url)); return im && im
 static int upLog = -1; /* SB_UPLOG: each upload's size and time (development) */
 static void up_log(const char *what, long bytes, Uint64 t0) { if (upLog < 0) upLog = getenv("SB_UPLOG") != NULL; if (!upLog) return; double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency(); fprintf(stderr, "[up] %s %ld KB %.1f ms\n", what, bytes / 1024, ms); }
 static Img *upCur;
-static void up_done(Img *im) { im->tex = im->upTex; im->upTex = 0; gfx_tex_fade_in(im->tex); im->shown = 1; /* every arrival fades in, a reload too: one let go under a fast scroll and loaded again came back over its placeholder at once (a pop); one loaded again out of sight has faded before it is seen */
-  if (im->askAt > 0 && frameNo - im->lastUse <= 2) { waitMs[waitN++ & 127] = (float)((mono_s() - im->askAt) * 1000); im->askAt = 0; } /* (on screen: how long it took) */ im->bytes = im->pw * im->ph * im->pch; usedBytes += im->bytes; free(im->px); im->px = NULL; im->lastUse = frameNo; }
+static void enqueue(Img *im);
+static void up_done(Img *im) { int had = im->tex != 0; if (had) { gfx_tex_recycle(im->tex, im->texW, im->texH, 4, 1); usedBytes -= im->bytes; } /* (the sharper one in the quick one's place) */ im->tex = im->upTex; im->upTex = 0; im->texW = im->pw; im->texH = im->ph; if (had) im->askAt = 0; else gfx_tex_fade_in(im->tex); im->shown = 1; /* every arrival fades in, a reload too: one let go under a fast scroll and loaded again came back over its placeholder at once (a pop); one loaded again out of sight has faded before it is seen */
+  if (im->askAt > 0 && frameNo - im->lastUse <= 2) { waitMs[waitN++ & 127] = (float)((mono_s() - im->askAt) * 1000); im->askAt = 0; } /* (on screen: how long it took) */ im->bytes = im->pw * im->ph * im->pch; usedBytes += im->bytes; free(im->px); im->px = NULL; im->lastUse = frameNo;
+  if (im->quick) { im->quick = 0; im->sharp = 1; enqueue(im); } else im->sharp = 0; }
 static long up_band(Img *im, long budget) { /* rows up to the budget, in whole 16-row blocks; what was sent */
   long row = (long)im->pw * im->pch; int rows = (int)(budget / row); rows = rows < 16 ? 16 : rows & ~15; if (im->upRow + rows > im->ph) rows = im->ph - im->upRow;
   Uint64 u0 = SDL_GetPerformanceCounter(); gfx_tex_update(im->upTex, im->px + (size_t)im->upRow * row, 0, im->upRow, im->pw, rows, im->pch); up_log("band", (long)rows * row, u0); im->upRow += rows;
@@ -414,7 +418,7 @@ void img_pump(void) {
     if (sent && (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / hz > (BUD > UP_BUDGET ? 8.0 : 6.0)) return; /* first uploads also allocate: time counts too */
     pthread_mutex_lock(&mu); Img *im = done_pop(); pthread_mutex_unlock(&mu);
     if (!im) return;
-    if (im->px && (im->tex || !im->wantTex)) { free(im->px); im->px = NULL; continue; } /* a reload for the colours only, or nobody draws it */
+    if (im->px && ((im->tex && !im->sharp) || !im->wantTex)) { free(im->px); im->px = NULL; continue; } /* a reload for the colours only, or nobody draws it */
     if (!im->px) continue;
     long bytes = (long)im->pw * im->ph * im->pch;
     long cap = im->urgent ? UP_URGENT : BUD;

@@ -1,6 +1,7 @@
 /* An Xtream Codes account answered as an addon (see iptv.h). Worker threads only, but for the account's setters. */
 #include "core/iptv.h"
 #include "core/art.h"
+#include "core/fresh.h"
 #include "core/net.h"
 #include "core/json.h"
 #include <ctype.h>
@@ -274,6 +275,42 @@ static int in_cat(const Tit *t, int cat) { return cat < 0 || t->cat[0] == cat ||
 
 /* ---- the answers --------------------------------------------------------------------------- */
 static void no_file(char *u) { char *bar = strchr(u, '|'); if (bar) { char *sl = bar; while (sl > u && sl[-1] != '/') sl--; memmove(sl, bar, strlen(bar) + 1); } } /* (a list's backdrop has the poster to fall back on: the poster's file at TMDB is no backdrop) */
+/* a football match or its summary ("ملخص مباراة ...") among the films: only a search brings it, no row and no list */
+static int is_match(const char *s) { static const char *const A[] = { "ملخص", "أهداف مبار", "اهداف مبار", "أهداف لقاء", "اهداف لقاء", NULL }, *const B[] = { "دوري", "كأس", "كاس", "الجولة", "الجوله", NULL };
+  for (int i = 0; A[i]; i++) if (strstr(s, A[i])) return 1; if (strcasestr(s, "highlights")) return 1;
+  if (strstr(s, "مباراة") || strstr(s, "مباراه")) for (int i = 0; B[i]; i++) if (strstr(s, B[i])) return 1; return 0; }
+static int is_match_cat(const char *s) { return strstr(s, "ملخص") || strstr(s, "مباريات") || strcasestr(s, "highlights"); }
+typedef struct { int id[16], n; } Hidden; /* the categories that are such */
+static void hidden_cats(int kind, Hidden *h) { h->n = 0; if (kind == K_LIVE) return; int n; Cat *c = cats_get(kind, &n, 0); for (int i = 0; i < n && h->n < 16; i++) if (is_match_cat(c[i].name)) h->id[h->n++] = c[i].id; free(c); }
+static int is_hidden(const List *l, const Tit *t, const Hidden *h) { if (l->kind == K_LIVE) return 0; for (int i = 0; i < h->n; i++) if (in_cat(t, h->id[i])) return 1; return is_match(str(l, t->name)); }
+
+/* "Latest": the provider's titles in the order of what is new in the Middle East (core/fresh.c), each once, then its others,
+   the newest added first. Found by name, in Arabic letters or Latin ones, and the year or the one next to it */
+typedef struct { const char *nm; int at; } Name;
+static int by_name(const void *a, const void *b) { const Name *x = a, *y = b; int c = strcmp(x->nm, y->nm); return c ? c : x->at - y->at; }
+static struct { int *ix, n, top; double at; unsigned gen, stamp; } LOS[2][NKIND]; static pthread_mutex_t omu = PTHREAD_MUTEX_INITIALIZER;
+static int *latest_order(const List *l, int pop, int *n, int *top) { /* malloc'd places in l->t; *top: how many are the region's. pop: what is popular there, of any year, and nothing after it */
+  int nf = 0; unsigned stamp = 0; Fresh *f = fresh_get(l->kind == K_SERIES, pop, &nf, &stamp); int k = l->kind, *r = NULL; *n = *top = 0;
+  pthread_mutex_lock(&omu);
+  if (!LOS[pop][k].ix || LOS[pop][k].at != l->at || LOS[pop][k].gen != l->gen || LOS[pop][k].stamp != stamp) { Hidden h; hidden_cats(k, &h); double t0 = mono();
+    int *ix = malloc(sizeof *ix * (size_t)(l->n + nf + 1)), *got = malloc(sizeof *got * (size_t)(nf + 1)), m = 0, nn = 0; Name *N = malloc(sizeof *N * (size_t)(nf * FRESH_NAMES + 1)); char *used = calloc((size_t)l->n + 1, 1);
+    if (ix && got && N && used) { for (int i = 0; i < nf; i++) { got[i] = -1; for (int j = 0; j < FRESH_NAMES && f[i].name[j][0]; j++) N[nn++] = (Name){ f[i].name[j], i }; } qsort(N, (size_t)nn, sizeof *N, by_name);
+      time_t now = time(NULL); struct tm tm; gmtime_r(&now, &tm); int thisYear = tm.tm_year + 1900;
+      for (int i = 0; i < l->n; i++) { const Tit *t = &l->t[i]; const char *name = str(l, t->name); if (is_hidden(l, t, &h)) { used[i] = 2; continue; }
+        double old = difftime(now, (time_t)t->added) / 86400; if (!nn || (pop ? !t->year && k == K_MOVIE : t->year && t->year < thisYear - 2 ? k != K_SERIES || old > 120 : !t->year && old > 400)) continue; /* (an old one: not what is new; a series may be back) */
+        int heavy = strstr(name, "4K") || strstr(name, "4k") ? 1 : 0;
+        for (int w = 0; w < 2; w++) { char q[96], v[72]; if (w) art_query(name, q, sizeof q); else art_query_ar(name, k == K_SERIES, q, sizeof q, NULL); art_norm(q, v, sizeof v); if (strlen(v) < 2) continue;
+          int lo = 0, hi = nn; while (lo < hi) { int mid = (lo + hi) / 2; if (strcmp(N[mid].nm, v) < 0) lo = mid + 1; else hi = mid; }
+          int pick = -1; for (; lo < nn && !strcmp(N[lo].nm, v); lo++) { const Fresh *c = &f[N[lo].at]; if (c->year && t->year && abs(c->year - t->year) > 1) continue; if (pick < 0 || (c->year == t->year && f[pick].year != t->year)) pick = N[lo].at; }
+          if (pick < 0) continue; int o = got[pick]; if (o < 0 || (!heavy && (strstr(str(l, l->t[o].name), "4K") || strstr(str(l, l->t[o].name), "4k")))) got[pick] = i; break; } } /* (of its copies the plain one: the provider's 4K ones ask for a fast connection) */
+      int at[2] = { 0, 0 }, na = 0; /* Arabic ones and the others by turns, each kind best first: neither crowds the other out of the row */
+      for (int turn = 1; at[0] < nf || at[1] < nf; turn = !turn) { int *i = &at[turn]; for (; *i < nf; (*i)++) if (!f[*i].arabic == !turn && got[*i] >= 0 && !used[got[*i]]) { ix[m++] = got[*i]; used[got[*i]] = 1; { const Tit *t = &l->t[got[*i]]; art_seed(k == K_SERIES, str(l, t->name), t->year, f[*i].pics); } /* (its pictures need no search) */ na += turn; (*i)++; break; } } int tp = m;
+      if (!pop) for (int i = 0; i < l->n; i++) if (!used[i]) ix[m++] = i;
+      free(LOS[pop][k].ix); LOS[pop][k].ix = ix; ix = NULL; LOS[pop][k].n = m; LOS[pop][k].top = tp; LOS[pop][k].at = l->at; LOS[pop][k].gen = l->gen; LOS[pop][k].stamp = stamp;
+      fprintf(stderr, "[iptv] %s %s: %d of the region's %d are here, %d of them Arabic (%.2f s)\n", pop ? "popular" : "latest", TYPE[k], tp, nf, na, mono() - t0); }
+    free(ix); free(got); free(N); free(used); }
+  if (LOS[pop][k].ix && (r = malloc(sizeof *r * (size_t)(LOS[pop][k].n + 1)))) { memcpy(r, LOS[pop][k].ix, sizeof *r * (size_t)LOS[pop][k].n); *n = LOS[pop][k].n; *top = LOS[pop][k].top; }
+  pthread_mutex_unlock(&omu); free(f); return r; }
 static cJSON *tit_json(const List *l, const Tit *t) {
   cJSON *m = cJSON_CreateObject(); char id[32]; snprintf(id, sizeof id, "%s%u", IDP[l->kind], t->id);
   cJSON_AddStringToObject(m, "id", id); cJSON_AddStringToObject(m, "type", TYPE[l->kind]); cJSON_AddStringToObject(m, "name", str(l, t->name));
@@ -291,15 +328,25 @@ static int matches(const char *name, const char *q) {
   for (char *w = strtok_r(t, " ", &sv); w; w = strtok_r(NULL, " ", &sv)) { const char *p = find_ci(name, w); if (!p) return 0; if (p == name || !isalnum((unsigned char)p[-1])) all++; else all -= 100; }
   if (!strncasecmp(name, q, strlen(q))) return 3; return all > 0 ? 2 : 1;
 }
+/* Home's first row: films and series popular in the Middle East, by turns */
+static char *ans_popular(int skip, size_t *len, int *status) {
+  cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "metas"); static const int KD[2] = { K_MOVIE, K_SERIES }; List *l[2]; int *ix[2], n[2] = { 0, 0 }, top, seen = 0, k = 0, more = 0;
+  for (int i = 0; i < 2; i++) { l[i] = list_get(KD[i], -1); ix[i] = l[i] ? latest_order(l[i], 1, &n[i], &top) : NULL; if (!ix[i]) n[i] = 0; }
+  for (int at = 0; !more && (at < n[0] || at < n[1]); at++) for (int i = 0; i < 2; i++) { if (at >= n[i] || seen++ < skip) continue; if (k == PAGE_VOD) { more = 1; break; } cJSON_AddItemToArray(ms, tit_json(l[i], &l[i]->t[ix[i][at]])); k++; }
+  int any = l[0] || l[1]; for (int i = 0; i < 2; i++) { free(ix[i]); if (l[i]) list_release(l[i]); }
+  if (!any) { cJSON_Delete(o); *status = 502; return NULL; }
+  cJSON_AddBoolToObject(o, "hasMore", more); *status = 200; return finish(o, len); }
 static char *ans_catalog(int kind, const char *id, const char *extra, size_t *len, int *status) {
-  char v[256]; int skip = arg_of(extra, "skip", v, sizeof v) ? atoi(v) : 0, cat = id[0] == 'c' ? atoi(id + 1) : -1; if (skip < 0) skip = 0;
+  char v[256]; int skip = arg_of(extra, "skip", v, sizeof v) ? atoi(v) : 0, cat = id[0] == 'c' ? atoi(id + 1) : -1; if (skip < 0) skip = 0; if (!strcmp(id, "regionpop")) return ans_popular(skip, len, status);
   char genre[64]; if (cat < 0 && arg_of(extra, "genre", genre, sizeof genre) && genre[0]) { int n; Cat *c = cats_get(kind, &n, 0); cat = -2; for (int i = 0; i < n && cat == -2; i++) if (!strcmp(c[i].genre, genre)) cat = c[i].id; free(c); if (n < 0) { *status = 502; return NULL; } }
   char q[128]; int search = arg_of(extra, "search", q, sizeof q); if (search) { char *b = q; while (*b == ' ') b++; memmove(q, b, strlen(b) + 1); size_t n = strlen(q); while (n && q[n - 1] == ' ') q[--n] = 0; }
   cJSON *o = cJSON_CreateObject(), *ms = cJSON_AddArrayToObject(o, "metas"); int more = 0;
   if (cat != -2 && (!search || q[0])) { List *l = list_get(kind, search ? -1 : cat); if (!l) { cJSON_Delete(o); *status = 502; return NULL; }
     if (search) { int k = 0; for (int want = 3; want >= 1 && k < SEARCH_MAX; want--) for (int i = 0; i < l->n && k < SEARCH_MAX; i++) if (matches(str(l, l->t[i].name), q) == want) { cJSON_AddItemToArray(ms, tit_json(l, &l->t[i])); k++; } }
-    else { int page = kind == K_LIVE ? PAGE_LIVE : PAGE_VOD, seen = 0, k = 0;
-      for (int i = 0; i < l->n; i++) { if (!in_cat(&l->t[i], cat)) continue; if (seen++ < skip) continue; if (k == page) { more = 1; break; } cJSON_AddItemToArray(ms, tit_json(l, &l->t[i])); k++; } }
+    else if (cat == -1 && kind != K_LIVE) { int no = 0, top = 0, *ix = latest_order(l, 0, &no, &top), page = PAGE_VOD; if (top >= 15 && skip < top && skip + page > top) page = top - skip; /* (the region's end with their page: a row on Home is theirs alone) */
+      for (int i = skip; i < no && i < skip + page; i++) cJSON_AddItemToArray(ms, tit_json(l, &l->t[ix[i]])); more = no > skip + page; free(ix); }
+    else { int page = kind == K_LIVE ? PAGE_LIVE : PAGE_VOD, seen = 0, k = 0; Hidden h; hidden_cats(kind, &h);
+      for (int i = 0; i < l->n; i++) { if (!in_cat(&l->t[i], cat) || is_hidden(l, &l->t[i], &h)) continue; if (seen++ < skip) continue; if (k == page) { more = 1; break; } cJSON_AddItemToArray(ms, tit_json(l, &l->t[i])); k++; } }
     list_release(l); }
   cJSON_AddBoolToObject(o, "hasMore", more); *status = 200; return finish(o, len);
 }
@@ -315,7 +362,9 @@ static char *ans_addons(const Acct *a, size_t *len, int *status) {
   cJSON *m = cJSON_AddObjectToObject(ad, "manifest"); cJSON_AddStringToObject(m, "id", "iptv.xtream"); cJSON_AddStringToObject(m, "name", "IPTV"); cJSON_AddStringToObject(m, "version", "1.0.0"); cJSON_AddStringToObject(m, "description", "Channels, films and series from your IPTV provider");
   static const char *const RES[] = { "catalog", "meta", "stream" }; cJSON_AddItemToObject(m, "resources", cJSON_CreateStringArray(RES, 3)); cJSON_AddItemToObject(m, "types", cJSON_CreateStringArray(TYPE, NKIND)); cJSON_AddItemToObject(m, "idPrefixes", cJSON_CreateStringArray(IDP, NKIND));
   cJSON *cats = cJSON_AddArrayToObject(m, "catalogs"); char id[24];
-  for (int k = K_MOVIE; k <= K_SERIES; k++) if (n[k] > 0) { cJSON *x = add_cat(cats, k, "all", "Latest"); add_extra(x, "genre", 0); add_extra(x, "search", 0); add_extra(x, "skip", 0);
+  for (int k = K_MOVIE; k <= K_SERIES; k++) { int o = 0; for (int i = 0; i < n[k]; i++) if (!is_match_cat(c[k][i].name)) c[k][o++] = c[k][i]; if (n[k] > 0) n[k] = o; } /* (matches and their summaries: found by a search alone) */
+  if (art_tmdb_on() && (n[K_MOVIE] > 0 || n[K_SERIES] > 0)) add_extra(add_cat(cats, K_MOVIE, "regionpop", "Popular now"), "skip", 0); /* (films and series in one: core/stremio.c puts it first on Home, by its id) */
+  for (int k = K_MOVIE; k <= K_SERIES; k++) if (n[k] > 0) { cJSON *x = add_cat(cats, k, "region", "Latest"); add_extra(x, "genre", 0); add_extra(x, "search", 0); add_extra(x, "skip", 0);
     cJSON *op = cJSON_AddArrayToObject(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(x, "extra"), 0), "options"); for (int i = 0; i < n[k]; i++) cJSON_AddItemToArray(op, cJSON_CreateString(c[k][i].genre)); }
   for (int i = 0; i < HOME_CATS; i++) for (int k = K_MOVIE; k <= K_SERIES; k++) if (i < n[k]) { snprintf(id, sizeof id, "c%d", c[k][i].id); add_extra(add_cat(cats, k, id, c[k][i].name), "skip", 0); }
   for (int i = 0; i < n[K_LIVE]; i++) { snprintf(id, sizeof id, "c%d", c[K_LIVE][i].id); add_extra(add_cat(cats, K_LIVE, id, c[K_LIVE][i].name), "skip", 0); }

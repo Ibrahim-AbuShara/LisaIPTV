@@ -88,8 +88,8 @@ void art_url(char what, int series, const char *name, int year, const char *fb, 
 
 /* ---- finding a title: its IMDb id by name and year ------------------------------------------- */
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
-static int fails[2]; static double pausedTo[2];   /* (per source: Cinemeta, TMDB) three at a time; three unanswered in a row: left alone for a minute */
-static char now_[3][700];                             /* what is being looked up (its poster, backdrop and logo are wanted at once) */
+static int fails[2]; static double pausedTo[2];   /* (per source: Cinemeta, TMDB) six at a time; three unanswered in a row: left alone for a minute */
+static char now_[6][700];                             /* what is being looked up (its poster, backdrop and logo are wanted at once) */
 static double mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
 /* a kept answer: 1 and what was found ("" when nothing was; that is asked again after 3 days, a new title may be there by then) */
 static int kept(const char *key, char *v, size_t cap) { for (int i = 0; i < 2; i++) { size_t n = 0; unsigned char *d = cache_read(key, (i ? 3 : 30) * 86400L, &n); if (!d) return 0; int none = n == 1 && *d == '-'; if (!none || i) { snprintf(v, cap, "%.*s", none ? 0 : (int)n, (char *)d); free(d); return 1; } free(d); } return 0; }
@@ -106,7 +106,7 @@ static int ask_cinemeta(const Ask *a, char *v, size_t cap) {
   cJSON_Delete(j); return 1; }
 /* TMDB, with the user's key: v is "<backdrop file>|<poster file>" */
 static cJSON *tmdb_ask(const char *path, int *st) { char u[1600], h[480]; *st = 0; if (!art_tmdb || !art_tmdb(path, u, sizeof u, h, sizeof h)) return NULL;
-  size_t n = 0; unsigned char *b = net_fetch_sync_hdr(u, h[0] ? h : NULL, &n, st, 8000); cJSON *j = b && *st == 200 ? cJSON_Parse((char *)b) : NULL; free(b); return j; }
+  size_t n = 0; unsigned char *b = net_fetch_sync_hdr(u, h[0] ? h : NULL, &n, st, 5000); cJSON *j = b && *st == 200 ? cJSON_Parse((char *)b) : NULL; free(b); return j; }
 static void files_of(const cJSON *m, char *v, size_t cap) { const char *b = js_str(m, "backdrop_path", ""), *p = js_str(m, "poster_path", ""); if (*b || *p) snprintf(v, cap, "%s|%s", *b == '/' ? b + 1 : b, *p == '/' ? p + 1 : p); }
 /* the one title of exactly this name. With a year: that year or the one next to it. Without (or for a later season, which
    only says "not after"): the only one of the name, or the only Arabic one when the name is Arabic */
@@ -130,7 +130,7 @@ static int ask_tmdb(const Ask *a, char *v, size_t cap) {
 static int find(int src, const Ask *a, const char *key, char *v, size_t cap) {
   v[0] = 0; if (kept(key, v, cap)) return 1;
   int slot = -1; pthread_mutex_lock(&mu);
-  for (;;) { if (mono() < pausedTo[src]) { pthread_mutex_unlock(&mu); return 0; } int same = 0; slot = -1; for (int i = 0; i < 3; i++) { if (!now_[i][0]) slot = i; else if (!strcmp(now_[i], key)) same = 1; } if (!same && slot >= 0) break; pthread_cond_wait(&cv, &mu); }
+  for (;;) { if (mono() < pausedTo[src]) { pthread_mutex_unlock(&mu); return 0; } int same = 0; slot = -1; for (int i = 0; i < 6; i++) { if (!now_[i][0]) slot = i; else if (!strcmp(now_[i], key)) same = 1; } if (!same && slot >= 0) break; pthread_cond_wait(&cv, &mu); }
   snprintf(now_[slot], sizeof now_[slot], "%s", key); pthread_mutex_unlock(&mu);
   int ok = kept(key, v, cap), hit = ok;
   if (!ok) { v[0] = 0; ok = src ? ask_tmdb(a, v, cap) : ask_cinemeta(a, v, cap); if (ok) cache_write(key, (const unsigned char *)(v[0] ? v : "-"), v[0] ? strlen(v) : 1); }
@@ -138,23 +138,47 @@ static int find(int src, const Ask *a, const char *key, char *v, size_t cap) {
   return ok;
 }
 
-static unsigned char *get(const char *u, size_t *len, int *st) { unsigned char *d = net_fetch_sync(u, len, st, 12000); if (d && *len < 1000) { free(d); d = NULL; } return d; }
+/* a picture's file. A host that says nothing at all while others answer is left alone for a while: a provider's list is
+   full of pictures on servers long gone, and each held one of the few downloads for 8 to 20 s, everything else behind it */
+static struct { char host[96]; int n; double to; } deadH[24]; static double okAt = -100; static pthread_mutex_t dmu = PTHREAD_MUTEX_INITIALIZER;
+static void host_of(const char *u, char *h, size_t cap) { const char *p = strstr(u, "://"); p = p ? p + 3 : u; snprintf(h, cap, "%.*s", (int)strcspn(p, "/?#"), p); }
+static int host_dead(const char *h) { int r = 0; double t = mono(); pthread_mutex_lock(&dmu); for (int i = 0; i < 24; i++) if (deadH[i].to > t && !strcmp(deadH[i].host, h)) r = 1; pthread_mutex_unlock(&dmu); return r; }
+static void host_said(const char *h, int answered) { double t = mono(); int at = -1, old = 0; pthread_mutex_lock(&dmu);
+  for (int i = 0; i < 24; i++) { if (!strcmp(deadH[i].host, h)) at = i; if (deadH[i].to < deadH[old].to) old = i; }
+  if (answered) { okAt = t; if (at >= 0) { deadH[at].host[0] = 0; deadH[at].n = 0; deadH[at].to = 0; } }
+  else if (t - okAt < 15) { if (at < 0) { at = old; snprintf(deadH[at].host, sizeof deadH[at].host, "%s", h); deadH[at].n = 0; deadH[at].to = 0; } /* (nobody answers: the connection is down, no host's fault) */
+    if (deadH[at].to < t) { static const int S[] = { 20, 60, 300 }; int n = deadH[at].n < 2 ? deadH[at].n : 2; deadH[at].to = t + S[n]; deadH[at].n++; fprintf(stderr, "[art] a picture server does not answer: left alone for %d s\n", S[n]); } }
+  pthread_mutex_unlock(&dmu); }
+unsigned char *art_file(const char *u, size_t *len, int *st) { char h[96]; host_of(u, h, sizeof h); *len = 0; *st = 0; if (host_dead(h)) return NULL;
+  unsigned char *d = net_fetch_sync(u, len, st, 4000); if (!d && !*st && *len > 0) d = net_fetch_sync(u, len, st, 20000); /* (slow, but there) */
+  host_said(h, d || *st || *len > 0); return d; }
+static unsigned char *get(const char *u, size_t *len, int *st) { unsigned char *d = art_file(u, len, st); if (d && *len < 1000) { free(d); d = NULL; } return d; }
 /* a TMDB file at the size it is shown: a backdrop is the original on a screen above 1080p (up to 3840x2160), else 1920x1080 */
-static unsigned char *tmdb_pic(char what, const char *f, size_t *len, int *st) { char u[200]; const char *sz[3] = { what == 'p' ? (art_hd ? "w780" : "w500") : what == 's' ? "w780" : art_hd ? "original" : "w1920_and_h1080_multi_faces", what == 'b' ? "w1280" : NULL, NULL };
+static unsigned char *tmdb_pic(char what, const char *f, int w, size_t *len, int *st) { char u[200]; const char *sz[3] = { what == 'p' ? (w > 0 && w <= 342 ? "w342" : art_hd ? "w780" : "w500") : what == 's' ? "w780" : art_hd ? "original" : "w1920_and_h1080_multi_faces", what == 'b' ? "w1280" : NULL, NULL };
   unsigned char *d = NULL; for (int i = 0; sz[i] && !d; i++) { snprintf(u, sizeof u, "https://image.tmdb.org/t/p/%s/%s", sz[i], f); d = get(u, len, st); if (!d && !*st) break; } return d; }
-unsigned char *art_fetch(const char *url, size_t *len, int *status, int *keep) {
+/* the parts of an address: its lookup's key ("" when none is needed), the name's part and the TMDB file it names */
+static int parts(const char *url, char *key, size_t kcap) { const char *fb = strchr(url, '|'), *p = strchr(url + 12, '/'); key[0] = 0; if (!fb || !p || p > fb) return 0; p++; size_t n = strcspn(p, "/|"); if (p[n] == '/' && p[n + 1] != '|') return 1; /* (names its file) */
+  snprintf(key, kcap, "%s:%c:%d:%.*s", memchr(p, '~', n) ? "art2" : "art1", url[10], atoi(url + 12), (int)n, p); return 1; }
+const char *art_standin(const char *url) { char key[760], v[160]; if (strncmp(url, ART_SCHEME "p/", 10) || !parts(url, key, sizeof key) || !key[0]) return NULL; const char *fb = strchr(url, '|') + 1; return *fb && !kept(key, v, sizeof v) ? fb : NULL; }
+void art_seed(int series, const char *name, int year, const char *files) { char u[1000], key[760], v[160]; if (!files || !strchr(files, '|')) return; art_url('p', series, name, year, "", u, sizeof u); if (strncmp(u, ART_SCHEME, 8) || !parts(u, key, sizeof key) || strncmp(key, "art2", 4)) return;
+  if (!kept(key, v, sizeof v) || !v[0]) cache_write(key, (const unsigned char *)files, strlen(files)); }
+static unsigned char *fetch_(const char *url, int w, size_t *len, int *status, int *keep, double *found);
+unsigned char *art_fetch(const char *url, int w, size_t *len, int *status, int *keep) { double t0 = mono(), t1 = t0; unsigned char *d = fetch_(url, w, len, status, keep, &t1); double t2 = mono();
+  if (t2 - t0 > 1.0) fprintf(stderr, "[art] slow: %c in %.1f s, %.1f of it finding the title (%zu KB)\n", url[8], t2 - t0, t1 - t0, *len / 1024);
+  return d; }
+static unsigned char *fetch_(const char *url, int w, size_t *len, int *status, int *keep, double *found) {
   char what = 0, kind = 0, q[700] = "", f[40] = "", u[600]; int year = 0; *len = 0; *status = 404; *keep = 1;
   const char *fb = strchr(url, '|'); if (!fb || strncmp(url, ART_SCHEME, 8)) return NULL; what = url[8]; kind = url[10]; year = atoi(url + 12);
   const char *p = strchr(url + 12, '/'); if (p && p < fb) { p++; size_t n = strcspn(p, "/|"); if (n < sizeof q) snprintf(q, sizeof q, "%.*s", (int)n, p); p += n; if (*p == '/') snprintf(f, sizeof f, "%.*s", (int)strcspn(p + 1, "|"), p + 1); } fb++;
   Ask a = { kind == 's', year, 0, 0, q, "" }; unsigned char *d = NULL; int st = 0; char id[24] = "", v[160] = "", key[760], *po = NULL;
-  if (f[0]) { d = tmdb_pic(what, f, len, &st); if (!d && !st) *keep = 0; }
+  if (f[0]) { d = tmdb_pic(what, f, w, len, &st); if (!d && !st) *keep = 0; }
   if (!d && strchr(q, '~')) { snprintf(key, sizeof key, "art2:%c:%d:%s", kind, year, q); /* (the whole of it, before it is cut up) */
     char *t = strchr(q, '~'), *x; *t++ = 0; a.ar = t; if ((x = strchr(t, '~'))) { *x++ = 0; if (*x == 's') { a.later = 1; x++; } a.id = atoi(x); }
-    if (!find(1, &a, key, v, sizeof v)) *keep = 0; else if (v[0]) { po = strchr(v, '|'); if (po) *po++ = 0; const char *file = what == 'p' ? po : v; if (file && *file) { d = tmdb_pic(what, file, len, &st); if (!d && !st) *keep = 0; } } }
-  if (!d && q[0]) { snprintf(key, sizeof key, "art1:%c:%d:%s", kind, year, q); if (!find(0, &a, key, id, sizeof id)) *keep = 0;
+    int ok = find(1, &a, key, v, sizeof v); *found = mono(); if (!ok) *keep = 0; else if (v[0]) { po = strchr(v, '|'); if (po) *po++ = 0; const char *file = what == 'p' ? po : v; if (file && *file) { d = tmdb_pic(what, file, w, len, &st); if (!d && !st) *keep = 0; } } }
+  if (!d && q[0]) { snprintf(key, sizeof key, "art1:%c:%d:%s", kind, year, q); int ok = find(0, &a, key, id, sizeof id); *found = mono(); if (!ok) *keep = 0;
     else if (id[0]) { snprintf(u, sizeof u, "https://images.metahub.space/%s/%s/img", what == 'p' ? (art_hd ? "poster/big" : "poster/medium") : what == 'b' ? "background/medium" : what == 's' ? "background/small" : "logo/medium", id); d = get(u, len, &st); if (!d && !st) *keep = 0; } }
-  if (!d && what != 'p' && po && *po) { d = tmdb_pic(what, po, len, &st); if (!d && !st) *keep = 0; } /* (no backdrop anywhere: the poster's middle, still sharper than the provider's) */
+  if (!d && what != 'p' && po && *po) { d = tmdb_pic(what, po, w, len, &st); if (!d && !st) *keep = 0; } /* (no backdrop anywhere: the poster's middle, still sharper than the provider's) */
   if (d) { *status = 200; return d; }
-  if (*fb) d = net_fetch_sync(fb, len, status, 20000); else *status = *keep ? 404 : 0;
+  if (*fb) d = art_file(fb, len, status); else *status = *keep ? 404 : 0;
   return d;
 }

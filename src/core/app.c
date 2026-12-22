@@ -1139,8 +1139,9 @@ void app_tick_behind(float dt) {
 /* #129: the launch's title, as OK on its Continue Watching card opens it (the stream this TV kept, else the best one
    when that is on, else the title page); a title not in Continue Watching (or another episode of it): its page. Only
    once Home is there with nothing over it, after the start's Who's watching, so it plays as the person chosen */
+int app_launch_link(void) { return launchLink[0] != 0; }
 static void launch_link_tick(void) {
-  if (!launchLink[0] || !app_splash_done || SCR != SCR_HOME || app_overlay || player_open() || !whos_start_done() || whos_is_open() || welcome_is_open()) return;
+  if (!launchLink[0] || !app_splash_done || SCR == SCR_LOGIN || app_overlay || player_open() || !whos_start_done() || whos_is_open() || welcome_is_open()) return;
   char t[400]; snprintf(t, sizeof t, "%s", launchLink + 18); launchLink[0] = 0; char *id = strchr(t, '/'); if (!id) return; *id++ = 0; char *vid = strchr(id, '/'); if (vid) *vid++ = 0; if (!*t || !*id) return;
   ItemList cw; memset(&cw, 0, sizeof cw); int n = lib_cw_items(&cw), done = 0;
   for (int i = 0; i < n && !done; i++) { const Item *it = &cw.items[i]; if (strcmp(it->id, id) || (vid && *vid && strcmp(it->videoId, vid))) continue;
@@ -1148,7 +1149,7 @@ static void launch_link_tick(void) {
   if (!done) { itemlist_clear(&cw); char u[420]; snprintf(u, sizeof u, "stremio:///detail/%s/%s%s%s", t, id, vid && *vid ? "/" : "", vid && *vid ? vid : ""); fprintf(stderr, "[life] the launch's title: its page\n"); app_open_external(u, NULL); }
 }
 void app_tick(float dt) {
-  launch_link_tick();
+  launch_link_tick(); { extern void tvicons_tick(void); tvicons_tick(); }
   { static int gone; if (sb_session_gone_take()) gone = 1; /* the account's session ended elsewhere: the sign-in, with a word (never over a film: once it closes) */
     if (gone && !player_open() && SCR != SCR_LOGIN) { gone = 0; app_overlay_close(); toast(T("You were signed out. Sign in again"), 4500, NULL); app_go(SCR_LOGIN, NULL, 1); } }
   DT = dt; NOW = SDL_GetTicks() / 1000.0; FRAME++; away_tick();

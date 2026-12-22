@@ -5,17 +5,18 @@
 #include <string.h>
 static int bad, n;
 const char *store_get(const char *k, const char *d) { (void)k; return d; }
-unsigned char *cache_read(const char *k, long a, size_t *l) { (void)k; (void)a; (void)l; return NULL; }
-void cache_write(const char *k, const unsigned char *d, size_t l) { (void)k; (void)d; (void)l; }
-static char asked[8][700]; static int na; static const char *search; static int down;
+unsigned char *cache_read(const char *k, long a, size_t *l) { (void)a; extern char ck[800], cv_[200]; if (!ck[0] || strcmp(k, ck)) return NULL; *l = strlen(cv_); return (unsigned char *)strdup(cv_); }
+char ck[800], cv_[200]; static int keepIt; void cache_write(const char *k, const unsigned char *d, size_t l) { if (keepIt) { snprintf(ck, sizeof ck, "%s", k); snprintf(cv_, sizeof cv_, "%.*s", (int)l, (const char *)d); } }
+static char asked[8][700]; static int na, gone; static const char *search; static int down;
 unsigned char *net_fetch_sync(const char *u, size_t *l, int *st, int ms) { (void)ms; snprintf(asked[na++ & 7], 700, "%s", u); *st = down ? 0 : 404; *l = 0; if (down) return NULL;
+  if (strstr(u, "gone.example")) { gone++; *st = 0; return NULL; }
   if (strstr(u, "cinemeta")) { *st = 200; *l = strlen(search); return (unsigned char *)strdup(search); } if (strstr(u, "metahub") || strstr(u, "tmdb") || strstr(u, "own.jpg")) { *st = 200; *l = 2000; return calloc(1, 2000); } return NULL; }
 static const char *tm; static char tmAsked[700];
 unsigned char *net_fetch_sync_hdr(const char *u, const char *h, size_t *l, int *st, int ms) { (void)h; (void)ms; snprintf(tmAsked, sizeof tmAsked, "%s", u); *st = down ? 0 : strstr(u, "/movie/404") ? 404 : 200; if (*st != 200) return NULL; *l = strlen(tm); return (unsigned char *)strdup(tm); }
 static int call(const char *path, char *u, size_t uc, char *h, size_t hc) { snprintf(u, uc, "http://api%s", path); snprintf(h, hc, "K: test"); return 1; }
 static void a(const char *in, int series, const char *want, int wl) { char o[96]; int l; art_query_ar(in, series, o, sizeof o, &l); n++; if (strcmp(o, want) || l != wl) { bad++; printf("FAILED ar \"%s\": \"%s\" (%d), not \"%s\"\n", in, o, l, want); } }
 static void q(const char *in, const char *want) { char o[96]; art_query(in, o, sizeof o); n++; if (strcmp(o, want)) { bad++; printf("FAILED \"%s\": \"%s\", not \"%s\"\n", in, o, want); } }
-static void f(const char *what, const char *u, const char *want) { size_t l; int st, k; na = 0; free(art_fetch(u, &l, &st, &k)); n++; const char *last = na ? asked[(na - 1) & 7] : ""; if (strcmp(last, want)) { bad++; printf("FAILED %s: %s, not %s\n", what, last, want); } }
+static void f(const char *what, const char *u, const char *want) { size_t l; int st, k; na = 0; free(art_fetch(u, 0, &l, &st, &k)); n++; const char *last = na ? asked[(na - 1) & 7] : ""; if (strcmp(last, want)) { bad++; printf("FAILED %s: %s, not %s\n", what, last, want); } }
 int main(void) {
   q("Verity ( 2026 )", "Verity"); q("Mendocino (2026)", "Mendocino"); q("EN - Some Film (2024) [4K]", "Some Film"); q("Haysiyet - الكرامة", "Haysiyet"); q("الارض لك اكسبها - The Floor", "The Floor");
   q("مطبخ المدينة", ""); q("Hamtaro (مدبلج)", "Hamtaro"); q("Roswell, New Mexico", "Roswell, New Mexico"); q("Mission - Impossible", "Mission - Impossible"); q("Dune 1080p WEB-DL", "Dune"); q("Lost S01", "Lost"); q("Güller ve Günahlar - ورود وذنوب (مترجم)", "Güller ve Günahlar"); q("", ""); q("UP", "UP"); q("AR | Movie Name | 4K", "Movie Name"); q("((((", "");
@@ -40,5 +41,12 @@ int main(void) {
   tm = "{\"backdrop_path\":\"/id.jpg\"}"; art_url_id('b', 0, "Verity", 2026, 77, OWN, w, sizeof w); f("by TMDB's number", w, BIG "id.jpg"); n++; if (!strstr(tmAsked, "/movie/77?")) { bad++; printf("FAILED asked %s\n", tmAsked); }
   tm = "{\"results\":[]}"; f("TMDB without it, Cinemeta with it", "hdart://b/m/2026/Verity~~/|" OWN, "https://images.metahub.space/background/medium/tt2/img");
   art_url('l', 0, "Verity", 2026, "", w, sizeof w); n++; if (strcmp(w, "hdart://l/m/2026/Verity/|")) { bad++; printf("FAILED logo url %s\n", w); }
-  down = 1; size_t l; int st, k; for (int i = 0; i < 4; i++) art_fetch("hdart://p/m/2026/Verity/|http://x/own.jpg", &l, &st, &k); n++; if (k) { bad++; printf("FAILED kept while offline\n"); }
+  /* the quick picture, and titles whose files are known already */
+  #define OK(c, m) { n++; if (!(c)) { bad++; printf("FAILED %s\n", m); } }
+  art_url('p', 0, "الشاطر (2025)", 2025, OWN, w, sizeof w); const char *qs = art_standin(w); OK(qs && !strcmp(qs, OWN), "the provider's own meanwhile");
+  keepIt = 1; art_seed(0, "الشاطر (2025)", 2025, "bd.jpg|kn.jpg"); keepIt = 0; OK(ck[0], "a known title kept"); OK(!art_standin(w), "known: no picture meanwhile"); tmAsked[0] = 0; f("known: its poster", w, "https://image.tmdb.org/t/p/w780/kn.jpg"); OK(!tmAsked[0], "known: nothing searched");
+  { size_t l2; int s2, k2; na = 0; free(art_fetch(w, 326, &l2, &s2, &k2)); OK(!strcmp(asked[0], "https://image.tmdb.org/t/p/w342/kn.jpg"), "a card's size"); }
+  art_url('b', 0, "الشاطر (2025)", 2025, OWN, w, sizeof w); f("known: its backdrop", w, BIG "bd.jpg"); OK(!art_standin(w), "a backdrop: none meanwhile"); ck[0] = 0;
+  { size_t l3; int s3; free(art_file("http://x/own.jpg", &l3, &s3)); art_file("http://gone.example/1.jpg", &l3, &s3); art_file("http://gone.example/2.jpg", &l3, &s3); OK(gone == 1, "a server gone: asked once"); unsigned char *d3 = art_file("http://x/own.jpg", &l3, &s3); OK(d3, "the others go on"); free(d3); }
+  down = 1; size_t l; int st, k; for (int i = 0; i < 4; i++) art_fetch("hdart://p/m/2026/Verity/|http://x/own.jpg", 0, &l, &st, &k); n++; if (k) { bad++; printf("FAILED kept while offline\n"); }
   printf("art: %d checks, %d failed\n", n, bad); return bad != 0; }

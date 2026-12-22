@@ -308,7 +308,7 @@ int main(int argc, char **argv) {
   /* data + the services */
   crashrep_stage("network"); char p[1100]; snprintf(p, sizeof p, "%s/cacert.pem", plat_asset_dir()); net_init(p);
 #ifdef SB_WEBOS
-  cache_prune_start(40); /* the app partition is small and shared with every app's install */
+  cache_prune_start(120); /* the app partition is small and shared with every app's install */
 #else
   cache_prune_start(400);
 #endif

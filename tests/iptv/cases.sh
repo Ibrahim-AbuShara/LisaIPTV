@@ -26,7 +26,7 @@ shot epdone   58 1 "800" SCRIPT="200:ok,400:down,430:down,450:right,470:right,49
 shot filmplace 58 1 "700 900" SCRIPT="200:ok,410:ok,600:back,630:back,740:ok" SB_OPEN="detail:movie:iptvm_5003" SB_VID_DUR=5400 SB_VID_START=900
 shot filmdone 58 1 "700 900" SCRIPT="200:ok,410:ok,600:back,630:back,740:back,770:up,790:right,810:ok" SB_OPEN="detail:movie:iptvm_5003" SB_VID_DUR=5400 SB_VID_START=5200
 # Arabic titles: their pictures by name from TMDB (a stand-in for its search; the picture itself needs the internet)
-shot arhome   58 1 "440" SCRIPT="200:ok,330:down" SB_WINDOW=1920x1080 ARABIC=1
+shot arhome   58 1 "440" SCRIPT="200:ok" SB_WINDOW=1920x1080 ARABIC=1
 shot arfilm   58 1 "440" SCRIPT="200:ok" SB_WINDOW=1920x1080 ARABIC=1 SB_OPEN="detail:movie:iptvm_5000"
 shot arfilmtv 58 1 "440" SCRIPT="200:ok" ARABIC=1 SB_OPEN="detail:movie:iptvm_5000"
 shot keys     40 1 "400" SCRIPT="200:ok" SB_OPEN="settings:Keys"

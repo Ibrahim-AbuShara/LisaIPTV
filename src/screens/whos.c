@@ -92,10 +92,13 @@ int whos_covers(void) { return W.open && !W.closing && !W.choosing && W.in.v >= 
 
 /* every start (and every sign-in): after the splash, before anything else asks for the screen (a phone's play goes first); one profile too */
 static int rsPending; static void remote_switch_now(void); /* (a phone's switch waiting for the film to close) */
+static void pick_ok(int i);
 void whos_tick(void) {
+  { extern int app_launch_link(void); if (W.open && !W.closing && !W.choosing && W.mode == M_PICK && app_launch_link() && profiles_count() == 1 && !profiles_locked(profiles_active())) pick_ok(0); } /* (the same, the page already up when the title came) */
   if (rsPending && !player_open() && !profiles_switching()) remote_switch_now(); /* (the film closed: the phone's switch now) */
   if (SCR == SCR_LOGIN) { W.startShown = 0; return; } /* (signing in: the page comes once Home is there, as at a start) */
   if (W.startShown || !app_splash_done) return;
+  { extern int app_launch_link(void); if (app_launch_link() && profiles_count() == 1 && !profiles_locked(profiles_active())) { W.startShown = 1; return; } } /* (opened on a title, and one profile without a lock: nobody to choose, straight to it) */
   if (!profiles_on() || !profiles_ask_at_start()) { if (app_splash_done) W.startShown = 1; return; }
   if (app_launch_cast || player_open() || SCR == SCR_LOGIN || app_overlay || welcome_is_open()) { if (app_launch_cast || player_open()) W.startShown = 1; return; }
   W.startShown = 1; W.from = 0; W.sel = index_of(profiles_active()); W.onManage = 0; W.manage = 0; open_page(M_PICK); tween_set(&W.in, 1); W.openAt = app_now() + 0.45; } /* (the faces a moment later: the app's first busy second passes behind the still page) */
