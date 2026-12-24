@@ -1,6 +1,7 @@
 #include "platform/plat.h"
 #include "core/store.h"
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -33,7 +34,10 @@ static int write_all(const char *p, const void *data, size_t len) {
 }
 void store_init(const char *dataDir) {
   snprintf(dir, sizeof dir, "%s", dataDir); snprintf(path, sizeof path, "%s/state.json", dir); snprintf(R.path, sizeof R.path, "%s", path);
-  char *t = read_all(path, NULL); root = t ? cJSON_Parse(t) : NULL; free(t);
+  char *t = read_all(path, NULL); root = t ? cJSON_Parse(t) : NULL;
+  if (!root) { FILE *f = fopen(path, "rb"); int there = f != NULL || errno != ENOENT; if (f) fclose(f); /* there, but not to be read (another user's, damaged): kept beside, never written over */
+    if (there) { char b[1200]; snprintf(b, sizeof b, "%s.kept", path); if (!rename(path, b)) fprintf(stderr, "[store] the saved state did not read: kept aside\n"); } }
+  free(t);
   if (!root) root = cJSON_CreateObject();
   R.j = root; R.stale = 1;
   char c[1100]; snprintf(c, sizeof c, "%s/cache", dir); mkdir(c, 0755);

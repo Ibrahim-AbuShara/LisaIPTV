@@ -11,6 +11,7 @@
 #include <locale.h>
 #include <unistd.h>
 #include <signal.h>
+#include <fcntl.h>
 #ifdef SB_WIN
 #include "platform/win/plat_win.h"
 static volatile int profN;
@@ -227,6 +228,16 @@ static int SDLCALL bg_watch(void *ud, SDL_Event *e) { (void)ud; if (e->type == S
 static void paste(void) { char *c = SDL_GetClipboardText(); if (!c) return; char *a = c + strspn(c, " \t\r\n"); a[strcspn(a, "\t\r\n")] = 0;
   size_t n = strlen(a); while (n && a[n - 1] == ' ') a[--n] = 0;
   if (n) { if (SCR == SCR_LOGIN) login_paste(a); else if (SDL_IsTextInputActive()) app_text(a); } SDL_free(c); }
+#ifdef SB_WEBOS
+/* webOS 11.2: the TV's own SDL can wait for ever, as it starts, for an answer that was lost. Healthy starts take well under a
+   second there; one that has not come back after a few is begun again in place (the same process: the launcher sees one app) */
+static volatile int sdlUp; static char **startArgv;
+static void *start_guard(void *u) { (void)u; const char *e = getenv("SB_START_TRY"); int n = e ? atoi(e) : 0; if (n >= 12) return NULL;
+  for (int i = 0; i < (n < 6 ? 30 : 80); i++) { usleep(100000); if (sdlUp) return NULL; } /* (3 s; 8 s after many: a slow TV is not a stuck one) */
+  char v[8]; snprintf(v, sizeof v, "%d", n + 1); setenv("SB_START_TRY", v, 1);
+  int nul = open("/dev/null", O_WRONLY); if (nul >= 0) dup2(nul, 2); for (int fd = 3; fd < 1024; fd++) close(fd); /* (its connections to the system closed: the next start makes its own) */
+  execv("/proc/self/exe", startArgv); _exit(1); }
+#endif
 int main(int argc, char **argv) {
   (void)argc; (void)argv;
   /* webOS hands a native app its launch parameters as JSON in its first argument: a phone opening it to play something
@@ -246,7 +257,13 @@ int main(int argc, char **argv) {
 #ifdef SB_MAC
   if (!getenv("SB_SHOW")) SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1"); /* the preview takes no Dock icon and no focus */
 #endif
+#ifdef SB_WEBOS
+  startArgv = argv; { pthread_t gt; if (!pthread_create(&gt, NULL, start_guard, NULL)) pthread_detach(gt); }
+#endif
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
+#ifdef SB_WEBOS
+  sdlUp = 1; if (getenv("SB_START_TRY")) { fprintf(stderr, "[start] the TV's SDL did not answer: begun again %s time(s)\n", getenv("SB_START_TRY")); unsetenv("SB_START_TRY"); }
+#endif
 #ifdef SB_MAC
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
